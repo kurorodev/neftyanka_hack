@@ -142,6 +142,7 @@ def main():
     parser.add_argument("--expected-name")
     parser.add_argument("--identity", type=Path, default=Path.home()/".ssh"/"id_ed25519")
     parser.add_argument("--ifc-python", type=Path)
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--json-only", action="store_true")
     mode.add_argument("--html", action="store_true", help="Write an offline preview of the XYZ reconstruction")
@@ -172,6 +173,11 @@ def main():
              if args.ssh else coverage(points, straight))
     for obj, record in zip(straight, check, strict=True):
         obj["scanCheck"] = {k: v for k, v in record.items() if k != "id"}
+    if args.catalog is not None:
+        from semantics import assign
+        from cad_matching import apply_catalog
+        ids, _, _ = assign(points, objects, data["basis"])
+        data["catalog"] = apply_catalog(objects, points, ids, args.catalog)
     out = Path(str(args.out) + ".json")
     out.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
     print(out, flush=True)

@@ -173,6 +173,13 @@ class Handler(BaseHTTPRequestHandler):
                 mime = "text/html"
             elif url.path == "/status":
                 payload = json_bytes(STATUS)
+            elif url.path == "/catalog":
+                if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                    self.send_error(403)
+                    return
+                from cad_catalog import DEFAULT_CATALOG, load_catalog, public_part
+                directory = getattr(self.server, "catalog_dir", DEFAULT_CATALOG)
+                payload = json_bytes(dict(parts=[public_part(p) for p in load_catalog(directory)]))
             elif url.path == "/scene":
                 name = args.get("id", ["site"])[0]
                 radius = int(args.get("radius", ["10"])[0])
@@ -197,6 +204,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--catalog", type=Path, default=ROOT/"cad_library", help="Local CAD library directory")
     parser.add_argument("--open", action="store_true", help="Открыть загрузку облака в браузере")
     options = parser.parse_args()
     if options.demo and not STATIONS:
@@ -212,6 +220,7 @@ if __name__ == "__main__":
         (ROOT / "ScanBIM.html").write_bytes(page(scenes))
     else:
         with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
+            server.catalog_dir = options.catalog
             address = f"http://127.0.0.1:{server.server_port}"
             print(address, flush=True)
             if options.open:

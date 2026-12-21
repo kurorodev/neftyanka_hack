@@ -18,6 +18,7 @@ from scan_support import coverage
 from scan_to_bim import ROOT, reconstruct_local, write_html
 from semantics import CLASSES, assign, write_ply
 from scan_context import appearance, preview_points
+from cad_matching import CAD_COLUMNS, csv_values
 
 LIMIT = 400000
 
@@ -183,6 +184,12 @@ def run(args, emit=None):
         info.pop("id")
         o["scanCheck"] = info
     ids, labels, errors = assign(points, objects, data["basis"])
+    if getattr(args, "catalog", None) is not None:
+        from cad_matching import apply_catalog
+        if emit:
+            emit("catalog")
+        data["catalog"] = apply_catalog(objects, points, ids, args.catalog)
+        mark("Подбор CAD-деталей")
     write_ply(dest(".ply"), points, origin, labels, ids)
     mark("Разметка, проверка и PLY")
     summary = dict(source=name, records=total, sampled=sampled, filtered=len(points),
@@ -196,7 +203,7 @@ def run(args, emit=None):
     data.update(status="unverified candidates", run=summary)
     with dest(".csv").open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream, delimiter=";")
-        writer.writerow(["ID","Класс","X, м","Y, м","Z, м","Точек класса на объекте","Медиана, мм","P90, мм","В IFC","Наружный диаметр, мм","Длина или видимая высота, м","Дуга поверхности, °","Площадь плоскости, м²","Примыкания ID","Добавлено по точкам, м²","Опорных точек в новых ячейках","Профили по краям зазора","Дополнительная станция"])
+        writer.writerow(["ID","Класс","X, м","Y, м","Z, м","Точек класса на объекте","Медиана, мм","P90, мм","В IFC","Наружный диаметр, мм","Длина или видимая высота, м","Дуга поверхности, °","Площадь плоскости, м²","Примыкания ID","Добавлено по точкам, м²","Опорных точек в новых ячейках","Профили по краям зазора","Дополнительная станция"] + CAD_COLUMNS)
         for o in objects:
             e = errors[ids==o["id"]]*1000
             values = np.round(np.percentile(e,[50,90]),3) if len(e) else ["",""]
@@ -210,7 +217,7 @@ def run(args, emit=None):
                              round(o["footprint"]["addedArea"],4) if o.get("footprint",{}).get("addedCells") else "",
                              o.get("footprint",{}).get("extraSupport",""),
                              ", ".join(map(str,o["templateIds"])) if o["method"]=="steel-gap" else "",
-                             o.get("contextStation","")])
+                             o.get("contextStation","")] + csv_values(o))
     def save():
         dest(".json").write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False),encoding="utf-8")
     save()
@@ -239,6 +246,7 @@ if __name__ == "__main__":
     parser.add_argument("--units", choices=("m","mm"),default="m")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--ifc-python",type=Path,default=sys.executable)
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     args = parser.parse_args()
     if args.cloud and Path(str(args.out)+".ply").resolve() in [args.cloud.resolve(), *[Path(p).resolve() for p in args.align or []]]:
         parser.error("Укажите другой --out, чтобы сохранить входной PLY")

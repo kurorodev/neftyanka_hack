@@ -337,11 +337,15 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
     return parts
 
 
-def export(base,points,origin,basis,objects,meta,ifc_python):
+def export(base,points,origin,basis,objects,meta,ifc_python,catalog=None):
     from semantics import assign, write_ply
     from scan_context import appearance
     from generator import WEIGHTS
+    from cad_matching import CAD_COLUMNS, csv_values
     ids,labels,errors = assign(points,objects,basis,tree=cKDTree(points))
+    if catalog is not None:
+        from cad_matching import apply_catalog
+        meta["catalog"] = apply_catalog(objects, points, ids, catalog)
     # Count each point only once even where two detection windows overlap.
     order = np.argsort(ids)
     bounds = np.r_[0,np.cumsum(np.bincount(ids,minlength=len(objects)+1))]
@@ -356,6 +360,8 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                 classes=dict(Counter(o["type"] for o in objects)))
     data = dict(name=meta["source"],origin=origin,basis=basis,units="m",objects=objects,
                 sampled=len(points),status="unverified candidates",neural=WEIGHTS.is_file(),tiling=meta)
+    if "catalog" in meta:
+        data["catalog"] = meta["catalog"]
     raw = json.dumps(data,ensure_ascii=False,default=encode,allow_nan=False)
     base.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base.parent) as tmp:
@@ -372,7 +378,7 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
             out.writerow(["ID","Класс","Блок","X, м","Y, м","Z, м","Длина, м","Радиус, м",
                           "Точек в выборке","Медиана, мм","Блоки поиска","Станции","Проверочных точек","Три грани из 8 срезов",
                           "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято","Соседние поверхности",
-                          "Ячеек добавлено по плотным сканам","Добавлено, м²","Параллельные участки с общей границей"])
+                          "Ячеек добавлено по плотным сканам","Добавлено, м²","Параллельные участки с общей границей"] + CAD_COLUMNS)
             for o in objects:
                 median = o["sampleMedian"]
                 dense = o.get("denseCheck",{})
@@ -388,7 +394,7 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                               round(o["area"],3) if "area" in o else "",
                               check.get("checkedCells",""),o.get("footprint",{}).get("occupied",""),
                               " ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[])),
-                              dense.get("added",""),dense.get("area","")," ".join(paired)])
+                              dense.get("added",""),dense.get("area","")," ".join(paired)] + csv_values(o))
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])
@@ -411,6 +417,7 @@ def main():
     parser.add_argument("--margin",type=float,default=2.)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--ifc-python",type=Path,default=Path(sys.executable))
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     args = parser.parse_args()
     if not (0<=args.margin<args.width and np.isfinite(args.width)):
         parser.error("Нужно 0 ≤ отступ < ширина блока в метрах")
@@ -423,7 +430,7 @@ def main():
     points,origin,basis,_,meta = inputs
     objects = assemble(detect(*inputs,args.width,args.margin),points,basis,meta,
                        origin=origin,cloud=args.cloud,units=args.units)
-    export(args.out,points,origin,basis,objects,meta,args.ifc_python)
+    export(args.out,points,origin,basis,objects,meta,args.ifc_python,args.catalog)
     print(f"Готово за {perf_counter()-start:.1f} с")
 
 

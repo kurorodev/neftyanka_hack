@@ -419,6 +419,14 @@ body.contrast{--muted:#e4ebff;--line:#77859d;--glass:#101621;font-size:17px}
  #stage:has(#info:not([hidden])) #statusBar{max-width:calc(100% - var(--offset) - 235px)}
  #stage:has(#info:not([hidden])) #statusBar button{font-size:12px;padding:6px}
 }
+#cadPanel{border:1px solid var(--line);border-radius:12px;padding:12px;text-align:left}
+#cadPanel summary{cursor:pointer;font-weight:600}
+#cadPanel .row{margin-top:8px;align-items:center}
+#cadPanel select,#cadGuid{max-width:100%;min-width:0}
+#cadGuid{width:100%;margin-top:4px;padding:6px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:6px}
+#cadParts{max-height:105px;overflow:auto;overflow-wrap:anywhere;font-size:12px}
+#cadParts div{padding:4px 0;border-bottom:1px solid var(--line)}
+#cadMessage{font-size:12px;margin-top:8px;overflow-wrap:anywhere;white-space:pre-line}
 </style></head>
 <body>
 <header>
@@ -502,6 +510,21 @@ body.contrast{--muted:#e4ebff;--line:#77859d;--glass:#101621;font-size:17px}
    <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
   </div>
   <small>Один участок до 250 м по каждой оси. Ось Z направлена вверх. Для текста — X Y Z через пробелы, без заголовка.</small>
+  <details id="cadPanel" class="gap">
+   <summary>Библиотека CAD <span id="cadCount"></span></summary>
+   <label class="row"><span>Подбирать готовые детали</span><input id="useCatalog" type="checkbox" checked></label>
+   <div id="cadParts" aria-live="polite"></div>
+   <div class="row"><label for="cadKind">Тип детали</label><select id="cadKind">
+    <option value="">Авто (IFC)</option><option value="pipe">Труба</option><option value="beam">Двутавр</option><option value="column">Колонна</option><option value="bend">Отвод 90°</option>
+   </select></div>
+   <div class="row"><label for="cadAxis">Продольная ось</label><select id="cadAxis"><option value="z">Z</option><option value="x">X</option><option value="y">Y</option></select></div>
+   <label for="cadGuid">GlobalId элемента IFC (по желанию)</label>
+   <input id="cadGuid" type="text" placeholder="GlobalId" maxlength="22" autocomplete="off">
+   <input type="file" id="cadFile" accept=".ifc,.step,.stp" hidden>
+   <button id="cadAdd" class="wide gap">Добавить IFC или STEP</button>
+   <small>Загрузите типовые детали. Для STEP укажите тип. Для отводов — каноническая плоскость XZ. До 64 МиБ.</small>
+   <div id="cadMessage" role="status" aria-live="polite"></div>
+  </details>
   <button id="workshop" class="wide gap" hidden>Открыть тестовый цех</button>
   <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
   <a id="openBlocks" href="/blocks" target="_blank" rel="noopener" hidden>Вся площадка · просмотр по блокам ↗</a>
@@ -832,7 +855,20 @@ function gapCaption(g){
  note.textContent='От #'+g.ids[0]+' к #'+g.ids[1]+'. Бирюзовый блок — от трёх точек на грани, бежевый — одна или две. Для построения также проверяются разброс и непрерывность измерений.';
  area.append(note);
 }
+function catalogVertices(cad){
+ const out=new Float32Array(cad.faces.length*12);
+ let offset=0;
+ for(const face of cad.faces){
+  const [a,b,c]=face.map(i=>cad.vertices[i]);
+  const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);
+  const n=u.map((_,i)=>u[(i+1)%3]*v[(i+2)%3]-u[(i+2)%3]*v[(i+1)%3]);
+  const light=.76+.24*dot(n,[.6,-.38,.68])/(Math.hypot(...n)||1);
+  for(const p of [a,b,c]){out.set([...p,light],offset);offset+=4}
+ }
+ return out;
+}
 function objectVertices(o){
+ if(o.cad)return catalogVertices(o.cad);
  if(o.footprint)return planeMesh(o);
  if(o.type==='shell')return shellMesh(o);
  if(o.type==='bend')return bend(o);
@@ -842,7 +878,7 @@ function objectVertices(o){
 }
 function objectMesh(type,infill=false){
  const objects=data.objects.filter(o=>layerOf(o)===type&&(o.method==='steel-gap')===infill);
- const size=o=>o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:type==='pipe'?384:o.profile==='I'?108:36;
+ const size=o=>o.cad?o.cad.faces.length*3:o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:type==='pipe'?384:o.profile==='I'?108:36;
  const total=objects.reduce((n,o)=>n+size(o),0);
  if(!total)return;
  const vertices=new Float32Array(total*4),ids=new Float32Array(total);
@@ -1936,7 +1972,7 @@ function select(id){
       '<br>Ширина полки'+(['trace','steel-gap'].includes(o.method)?' по образцу':'')+' ≈ '+Math.round(o.size[0]*1000)+' мм'+
       '<br>Между плоскостями полок ≈ '+Math.round(o.size[1]*1000)+' мм'+
       (o.columnGroup?'<br>Ось '+o.columnGroup+' · Z '+(data.origin[2]+o.center[2]-o.length/2).toFixed(2)+' … '+(data.origin[2]+o.center[2]+o.length/2).toFixed(2)+' м':'')+
-      '<br><small>Толщина условная · '+(o.ownerBlock?'профиль из локального поиска':['trace','steel-gap'].includes(o.method)?'образцы #'+o.templateIds.join(', #')+
+      '<br><small>'+(o.cad?'Профиль из CAD · ':'Толщина условная · ')+(o.ownerBlock?'профиль из локального поиска':['trace','steel-gap'].includes(o.method)?'образцы #'+o.templateIds.join(', #')+
        '<br>Стенка и полки видны во всех срезах ('+o.strips+')':(o.method==='repeated-flange'?'видна часть стенки · разброс по глубине '+Math.round(100*o.webSpan)+'%<br>Похожие участки на оси #'+o.peerIds.join(', #')+'<br>Связь через зазор не установлена':o.flangeFaceIds?'полки #'+o.flangeFaceIds.join(' и #'):'грань #'+o.sourceFaceId)+
        '<br>Стенка и полки видны в '+o.slices.join(', ')+' из 8 участков соответственно')+'</small>':
       o.type==='bend'?'Трубы #'+o.pipeIds.join(' ↔ #')+'<br>Ø '+Math.round(o.radius*2000)+' мм · R '+Math.round(o.bendRadius*1000)+' мм'+
@@ -1954,6 +1990,33 @@ function select(id){
     '<div class="dimensions">'+dims+'</div><div class="evidence">Точек скана <b>'+format(o.support)+'</b><br>Медиана отклонения <b>'+(o.residual*1000).toFixed(1).replace('.',',')+' мм</b></div>'+
     '<div class="row"><button id="zoom">Вписать деталь</button><button id="hide">'+(hidden.has(id)?'Показать':'Скрыть')+'</button></div>';
   $('info').querySelector('.dismiss').onclick=()=>select(null);
+  if(o.catalogMatch){
+   const evidence=document.createElement('div');
+   evidence.className='evidence';
+   if(o.cad){
+    const c=o.cad;
+    const label=document.createElement('b');label.textContent='CAD · '+c.name;
+    const source=document.createElement('div');source.textContent='Источник: '+c.source;
+    const dims=document.createElement('div');
+    dims.textContent=c.dimensions.radius?'Каталожный Ø '+(c.dimensions.radius*2000).toFixed(1)+' мм'+
+     (c.dimensions.bendRadius?' · R '+(c.dimensions.bendRadius*1000).toFixed(1)+' мм':'')+
+     (c.dimensions.wallThickness?' · стенка '+(c.dimensions.wallThickness*1000).toFixed(1)+' мм':''):
+     'Профиль '+(c.dimensions.width*1000).toFixed(1)+' × '+(c.dimensions.depth*1000).toFixed(1)+' мм';
+    const stats=document.createElement('div');stats.textContent='Медиана CAD '+(c.median*1000).toFixed(2)+' мм · P90 '+(c.p90*1000).toFixed(2)+' мм · '+Math.round(c.coverage*100)+'% в допуске';
+    const note=document.createElement('small');note.textContent='Невидимые части и свойства требуют подтверждения.';
+    evidence.append(label,source,dims,stats,note);
+   }else{
+    const messages={'no-size':'В каталоге нет подходящего типоразмера','no-evidence':'Недостаточно точек для подбора',
+     rejected:'CAD-геометрия не прошла проверку по точкам',ambiguous:'Несколько подходящих CAD-деталей'};
+    evidence.textContent=messages[o.catalogMatch.status]||'CAD-подбор';
+    if(o.catalogMatch.alternatives){
+     for(const part of o.catalogMatch.alternatives){
+      const option=document.createElement('div');option.textContent=part.name+(part.median==null?'':' · '+(part.median*1000).toFixed(2)+' мм');evidence.append(option);
+     }
+    }
+   }
+   $('info').append(evidence);
+  }
   if(!route&&data.objects.length&&!hidden.has(id)){
    const b=document.createElement('button');b.textContent='Сравнить со сканом';b.className='wide gap';b.id='compareDetail';
    b.onclick=()=>startTool('compare');$('info').append(b);
@@ -2393,6 +2456,7 @@ function chooseCloud(){
  $('offline').hidden=!!config.local;
  $('example').hidden=!config.example;
  $('workshop').hidden=!config.workshop;
+ if(config.local)refreshCatalog();
  $('openReview').hidden=!config.review;
  $('openBlocks').hidden=!config.siteReview;
  $('openFrame').hidden=!config.frameReview;
@@ -2409,6 +2473,48 @@ $('closeImport').onclick=()=>{
 };
 $('upload').onclick=chooseCloud;
 $('choose').onclick=()=>$('fileIn').click();
+async function refreshCatalog(){
+ try{
+  const res=await fetch('/catalog');
+  if(!res.ok)throw Error('Не удалось прочитать CAD-библиотеку');
+  const {parts}=await res.json();
+  $('cadCount').textContent='· '+parts.length;
+  $('cadParts').replaceChildren();
+  if(!parts.length)$('cadParts').textContent='Добавьте детали из вашей CAD-системы.';
+  for(const p of parts){
+   const row=document.createElement('div');
+   row.textContent=types[p.kind]+' · '+p.name+' ('+p.source+')';
+   $('cadParts').append(row);
+  }
+ }catch(e){$('cadMessage').textContent=e.message}
+}
+$('cadAdd').onclick=()=>$('cadFile').click();
+$('cadKind').onchange=()=>{
+ $('cadAxis').disabled=$('cadKind').value==='bend';
+ if($('cadAxis').disabled)$('cadAxis').value='z';
+};
+$('cadFile').onchange=async()=>{
+ const file=$('cadFile').files[0];$('cadFile').value='';
+ if(!file)return;
+ const fmt=file.name.split('.').pop().toLowerCase(),kind=$('cadKind').value;
+ if(!['ifc','step','stp'].includes(fmt)||!file.size||file.size>64*1024**2){
+  $('cadMessage').textContent='Выберите непустой IFC или STEP до 64 МиБ.';return;
+ }
+ if(fmt!=='ifc'&&!kind){$('cadMessage').textContent='Для STEP укажите тип детали.';return}
+ $('cadAdd').disabled=true;$('choose').disabled=true;$('workshop').disabled=true;$('example').disabled=true;
+ $('cadMessage').textContent='Читаем геометрию CAD…';
+ try{
+  const query=new URLSearchParams({format:fmt,kind,axis:$('cadAxis').value,name:file.name,guid:fmt==='ifc'?$('cadGuid').value.trim():''});
+  const res=await fetch('/catalog?'+query,{method:'POST',headers:{'X-ScanBIM':'local','Content-Type':'application/octet-stream'},body:file});
+  if(res.status===409)throw Error('Сначала завершите текущую обработку.');
+  const result=await res.json();
+  if(!res.ok)throw Error(result.error||'Ошибка импорта CAD');
+  $('cadMessage').textContent='Импортировано · '+result.added.length+(result.skipped.length?'\nПропущено: '+result.skipped.slice(0,3).join('\n'):'');
+  $('useCatalog').checked=true;
+  await refreshCatalog();
+ }catch(e){$('cadMessage').textContent=e.message}
+ finally{$('cadAdd').disabled=false;$('choose').disabled=false;$('workshop').disabled=false;$('example').disabled=false}
+};
 $('fileIn').onchange=()=>{
  const file=$('fileIn').files[0];
  $('fileIn').value='';
@@ -2421,6 +2527,7 @@ zone.ondragover=e=>{e.preventDefault();zone.classList.add('over')};
 zone.ondragleave=()=>zone.classList.remove('over');
 zone.ondrop=e=>{
  e.preventDefault();zone.classList.remove('over');
+ if($('cadAdd').disabled)return;
  if(e.dataTransfer.files.length===1)importCloud(e.dataTransfer.files[0]);
  else fileError('Выберите один файл.');
 };
@@ -2432,6 +2539,7 @@ function importEvent(msg,filename){
   context:[4,'Ищем трубы, стальной каркас и поверхности'],
   refine:[4,'Проверяем плоскости и каркас по исходным точкам'],
   objects:[5,'Проверяем геометрию по точкам'],
+  catalog:[5,'Подбираем CAD-детали и проверяем по скану'],
   export:[6,msg.hasIfc?'Формируем ведомость и проверяем IFC':'Готовим ведомость и разметку'],
   pack:[7,'Собираем архив с результатами']
  };
@@ -2469,6 +2577,7 @@ function importEvent(msg,filename){
   $('jobStatus').textContent=msg.ifc?
     'Элементов в IFC · '+n+' из '+scene.objects.length+' кандидатов. Серый рельеф остаётся в просмотрщике.':
     'Объектов для IFC не найдено. Доступны скан, разметка и ведомость. Проверьте масштаб и ориентацию.';
+  if(scene.catalog?.templates)$('jobStatus').textContent+=' CAD · '+scene.catalog.matched+' из '+scene.catalog.eligible+' объектов, каталог '+scene.catalog.templates+' деталей.';
  }
  if(['preview','context','objects','done'].includes(msg.stage)){
   $('caption').firstElementChild.textContent=filename;
@@ -2502,7 +2611,7 @@ async function importCloud(file,preset='example'){
  document.querySelector('aside').scrollTop=0;
  let received=false,finished=false;
  try{
-  const res=await fetch('/import?format='+format+'&units='+units,{
+  const res=await fetch('/import?format='+format+'&units='+units+'&catalog='+Number($('useCatalog').checked),{
     method:'POST',headers:{'X-ScanBIM':'local','Content-Type':'application/octet-stream'},body:file||new Blob([])});
   if(!res.ok)throw Error(res.status===409?'Уже идёт обработка другого скана. Повторите позже.':'Ошибка при передаче файла · '+res.status);
   const reader=res.body.getReader(),decoder=new TextDecoder();

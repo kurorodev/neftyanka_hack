@@ -31,7 +31,7 @@ def copy_input(stream, target, size):
             size -= len(block)
 
 
-def process(stream, size, fmt, units, emit):
+def process(stream, size, fmt, units, emit, catalog=None):
     from track1 import run
     with tempfile.TemporaryDirectory(prefix="scanbim-") as directory:
         root = Path(directory)
@@ -45,7 +45,7 @@ def process(stream, size, fmt, units, emit):
             copy_input(stream, path, size)
         emit("read")
         args = SimpleNamespace(align=None, station=None, cloud=path, units=units,
-                               ifc_python=ifc_python(), out=root/"result")
+                               ifc_python=ifc_python(), out=root/"result", catalog=catalog)
         config = run(args, emit)
         emit("pack")
         archive = io.BytesIO()
@@ -58,7 +58,7 @@ def process(stream, size, fmt, units, emit):
 
 def handle_import(handler, lock):
     url = urlsplit(handler.path)
-    if url.path != "/import":
+    if url.path not in ("/import", "/catalog"):
         handler.send_error(404)
         return
     port = handler.server.server_port
@@ -69,6 +69,9 @@ def handle_import(handler, lock):
         handler.send_error(403)
         return
     args = parse_qs(url.query)
+    if url.path == "/catalog":
+        handle_catalog(handler, lock, args)
+        return
     fmt = args.get("format", [""])[0]
     units = args.get("units", ["m"])[0]
     if fmt not in FORMATS | EXAMPLES.keys() or units not in {"m","mm"}:
@@ -103,17 +106,68 @@ def handle_import(handler, lock):
         handler.end_headers()
         handler.close_connection = True
         try:
-            process(handler.rfile, size, fmt, units, send)
+            from cad_catalog import DEFAULT_CATALOG
+            catalog = getattr(handler.server, "catalog_dir", DEFAULT_CATALOG) if args.get("catalog") == ["1"] else None
+            process(handler.rfile, size, fmt, units, send, catalog)
         except (ConnectionError, TimeoutError):
             return
         except subprocess.CalledProcessError:
             send("error", message="Ошибка проверки IFC. Проверьте установку IfcOpenShell и журнал сервера.")
         except Exception as exc:
             handler.log_error("Import failed: %s", type(exc).__name__)
-            message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(("Нужно ", "Недостаточно ", "Выделите ", "Пример ")) else (
+            message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(("Нужно ", "Недостаточно ", "Выделите ", "Пример ", "Установите requirements-cad")) else (
                 "Не удалось обработать файл. Проверьте формат и координаты XYZ. Текст должен быть без заголовка, с пробелами между числами.")
             send("error", message=message)
     except (ConnectionError, TimeoutError):
         pass
     finally:
         lock.release()
+
+
+def handle_catalog(handler, lock, args):
+    from cad_catalog import DEFAULT_CATALOG, FORMATS as CAD_FORMATS, import_file
+    from cad_import import AXES, KINDS
+
+    fmt = args.get("format", [""])[0]
+    kind = args.get("kind", [""])[0] or None
+    axis = args.get("axis", ["z"])[0]
+    source = args.get("name", ["detail." + fmt])[0]
+    guid = args.get("guid", [""])[0] or None
+    try:
+        size = int(handler.headers.get("Content-Length", "-1"))
+    except ValueError:
+        size = -1
+    if (fmt not in CAD_FORMATS or kind not in (*KINDS, None) or axis not in AXES
+            or len(source) > 250 or handler.headers.get("Transfer-Encoding") or size <= 0):
+        handler.send_error(400)
+        return
+    if size > 64 * 1024**2:
+        handler.send_error(413)
+        return
+    if not lock.acquire(blocking=False):
+        handler.send_error(409)
+        return
+    try:
+        handler.connection.settimeout(120)
+        with tempfile.TemporaryDirectory(prefix="scanbim-cad-") as directory:
+            path = Path(directory) / ("detail." + fmt)
+            copy_input(handler.rfile, path, size)
+            catalog = getattr(handler.server, "catalog_dir", DEFAULT_CATALOG)
+            result = import_file(path, catalog, kind=kind, axis=axis, guid=guid, source=source)
+        status = 200
+    except ValueError as exc:
+        status, result = 400, dict(error=str(exc))
+    except ModuleNotFoundError:
+        status, result = 400, dict(error="Установите зависимости IFC и CAD из README.")
+    except Exception as exc:
+        handler.log_error("CAD import failed: %s", type(exc).__name__)
+        status, result = 400, dict(error="Не удалось прочитать CAD-файл. Проверьте формат и геометрию.")
+    finally:
+        lock.release()
+    payload = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(payload)

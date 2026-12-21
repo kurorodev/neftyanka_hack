@@ -67,6 +67,23 @@ def axes(o):
     return z, x
 
 
+def cad_geometry(obj, start, axis, ref):
+    if obj["type"] not in ("pipe", "beam", "column", "bend"):
+        raise ValueError("Unsupported catalog object")
+    cad = obj["cad"]
+    vertices = np.asarray(cad["vertices"], dtype=float)
+    faces = np.asarray(cad["faces"], dtype=int)
+    if (vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all()
+            or faces.ndim != 2 or faces.shape[1] != 3 or not len(faces)
+            or faces.min() < 0 or faces.max() >= len(vertices)):
+        raise ValueError("Invalid catalog mesh")
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    if np.any(np.unique(edges, axis=0, return_counts=True)[1] != 2):
+        raise ValueError("Catalog mesh must be closed")
+    basis = np.column_stack((ref, np.cross(axis, ref), axis))
+    return (vertices - start) @ basis, faces
+
+
 def build(scene, objects):
     f = ifc.file(schema="IFC4")
     make = f.create_entity
@@ -167,7 +184,44 @@ def build(scene, objects):
             prop("LongestUnsupportedRun", "IfcLengthMeasure", float(check["longestGap"]))
             prop("SliceCount", "IfcInteger", int(check["bins"]))
         reps = []
-        if is_panel(o):
+        if "cad" in o:
+            cad = o["cad"]
+            coords, faces = cad_geometry(o, start, axis, ref)
+            mesh = make("IfcTriangulatedFaceSet", make("IfcCartesianPointList3D", coords.tolist()),
+                        None, True, (faces+1).tolist())
+            reps.append(make("IfcShapeRepresentation", context, "Body", "Tessellation", [mesh]))
+            prop("CatalogID", "IfcIdentifier", cad["id"])
+            prop("CatalogPartName", "IfcText", cad["name"])
+            prop("CatalogSource", "IfcText", cad["source"])
+            prop("CatalogSourceSHA256", "IfcIdentifier", cad["sourceHash"])
+            if cad.get("guid"):
+                prop("CatalogSourceGlobalId", "IfcIdentifier", cad["guid"])
+            prop("CatalogSurfaceMedian", "IfcLengthMeasure", float(cad["median"]))
+            prop("CatalogSurfaceP90", "IfcLengthMeasure", float(cad["p90"]))
+            prop("CatalogSurfaceCoverage", "IfcRatioMeasure", float(cad["coverage"]))
+            prop("CatalogAxialScale", "IfcReal", float(cad["axialScale"]))
+            dimensions = cad["dimensions"]
+            prop("CatalogSourceDimensions", "IfcText", json.dumps(dimensions, ensure_ascii=False))
+            if "radius" in dimensions:
+                prop("CatalogOuterDiameter", "IfcLengthMeasure", 2*positive(dimensions["radius"]))
+            if "wallThickness" in dimensions:
+                prop("CatalogWallThickness", "IfcLengthMeasure", positive(dimensions["wallThickness"]))
+            if "bendRadius" in dimensions:
+                prop("CatalogBendRadius", "IfcLengthMeasure", positive(dimensions["bendRadius"]))
+            if "width" in dimensions:
+                prop("CatalogProfileWidth", "IfcLengthMeasure", positive(dimensions["width"]))
+                prop("CatalogProfileDepth", "IfcLengthMeasure", positive(dimensions["depth"]))
+            if cad.get("properties"):
+                prop("CatalogSourceProperties", "IfcText", json.dumps(cad["properties"], ensure_ascii=False))
+            if kind in ("pipe", "bend"):
+                prop("ScannedDiameter", "IfcLengthMeasure", 2*positive(o["radius"]))
+            if kind == "bend":
+                prop("BendRadius", "IfcLengthMeasure", positive(o["bendRadius"]))
+            if kind in ("beam", "column"):
+                prop("FlangeSpacing", "IfcLengthMeasure", positive(o["size"][1]))
+                prop("FlangeWidth", "IfcLengthMeasure", positive(o["size"][0]))
+            prop("GeometryNote", "IfcText", "Catalog geometry matched to measured points. Unobserved details and attributes require confirmation.")
+        elif is_panel(o):
             coords, faces = triangles(o)
             mesh = make("IfcTriangulatedFaceSet", make("IfcCartesianPointList3D", coords.tolist()),
                         None, False, (faces+1).tolist())
@@ -261,7 +315,7 @@ def build(scene, objects):
             prop("WidthFromTemplate", "IfcBoolean", o["method"] in ("trace","steel-gap"))
             prop("ThicknessAssumed", "IfcBoolean", True)
             prop("GeometryNote", "IfcText", "Web and flange thickness 10 mm for display only. Section unverified.")
-        if kind not in ("bend", "shell") and not is_panel(o):
+        if "cad" not in o and kind not in ("bend", "shell") and not is_panel(o):
             solid = make("IfcExtrudedAreaSolid", profile, zero, direction([0, 0, 1]), length)
         if not reps:
             reps.append(make("IfcShapeRepresentation", context, "Body", "SweptSolid", [solid]))
@@ -354,6 +408,14 @@ def verify(path, scene, objects):
         vertices = np.asarray(shape.geometry.verts).reshape(-1, 3)
         if not len(vertices) or not np.isfinite(vertices).all():
             raise ValueError("No valid geometry for "+element.Name)
+        if "cad" in o:
+            coords, faces = cad_geometry(o, local, z, x)
+            mesh = element.Representation.Representations[0].Items[0]
+            if not mesh.is_a("IfcTriangulatedFaceSet") or mesh.Closed is not True:
+                raise ValueError("Expected a closed catalog mesh")
+            np.testing.assert_allclose(mesh.Coordinates.CoordList, coords, atol=1e-8, rtol=0)
+            np.testing.assert_array_equal(mesh.CoordIndex, faces+1)
+            continue
         if is_panel(o):
             mesh = element.Representation.Representations[0].Items[0]
             if not mesh.is_a("IfcTriangulatedFaceSet") or mesh.Closed is not False:

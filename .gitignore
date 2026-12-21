@@ -2,6 +2,7 @@
 .env*
 .venv*/
 venv/
+node_modules/
 .cache/
 __pycache__/
 *.py[cod]
@@ -21,6 +22,9 @@ id_ed25519*
 id_rsa*
 
 # Survey inputs, training samples, private deliverables and generated exports
+cad_library/
+*.step
+*.stp
 archive*/
 Хакатон*/
 ScanBIM-Track1/
