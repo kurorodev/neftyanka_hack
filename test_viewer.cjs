@@ -29,6 +29,8 @@ async function checkViewer(browser) {
   assert.equal(await page.innerText('#menus details[open] summary'), 'Вид');
   await escape();
   assert.ok(await page.isVisible('#menus summary:focus'));
+  const view = () => page.evaluate(() => viewpoint());
+  const initial = await view();
   const canvasWidth = await page.locator('#view').evaluate(el => el.clientWidth);
   await page.keyboard.press('F4');
   assert.ok(await page.locator('#view').evaluate(el => el.clientWidth) > canvasWidth);
@@ -36,11 +38,24 @@ async function checkViewer(browser) {
   await click('[data-group="pipe"] .eye');
   assert.equal(await page.isChecked('[data-kind="pipe"]'), false);
   await click('[data-group="pipe"] .eye');
+  await click('#top');
+  const fromAbove = await view();
   await page.locator('#items [data-id="1"]').click({ button: 'right' });
   assert.match(await page.innerText('#selectionSlot'), /340 мм/);
   await page.locator('#objectMenu').getByText('Изолировать').click();
   assert.ok(await page.isVisible('#backRoute'));
+  assert.ok(await page.isDisabled('#undo'));
+  await click('#front');
   await escape();
+  assert.deepEqual(await view(), fromAbove);
+  assert.ok(await page.isVisible('#info'));
+  await click('#undo');
+  assert.deepEqual(await view(), initial);
+  await click('#compareDetail');
+  assert.match(await page.innerText('#toolPrompt'), /Труба № 1/);
+  assert.ok((await view()).span < initial.span);
+  await escape();
+  assert.deepEqual(await view(), initial);
   await page.keyboard.press('/');
   assert.ok(await page.evaluate(() => document.activeElement.id === 'search'));
   await click('#home');
@@ -91,6 +106,9 @@ async function checkViewer(browser) {
   assert.equal(JSON.parse(await download('#save', 27)).objects.length, 27);
   await click('#home');
   await tab('layerSection');
+  await click('#frameOnly');
+  await click('#frameOnly');
+  assert.match(await page.innerText('#docView'), /Здание/);
   await page.locator('#slice').press('Home');
   await click('#sliceNotice');
   assert.equal(await page.inputValue('#slice'), '1000');
@@ -102,12 +120,14 @@ async function checkViewer(browser) {
   assert.ok(await page.isChecked('#glass'));
   await click('#home');
   await tab('scene');
+  const beforeTools = await view();
   await click('#compare');
   assert.ok(await page.isVisible('#divider:focus'));
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.inputValue('#divider'), '51');
   await escape();
 
+  assert.deepEqual(await view(), beforeTools);
   await click('#pan');
   await click('#measure');
   // Project two actual samples using the current camera, then click them.
@@ -123,6 +143,7 @@ async function checkViewer(browser) {
   assert.ok(await page.isHidden('#markers line'));
   await escape();
   assert.equal(await page.getAttribute('#pan', 'aria-pressed'), 'true');
+  assert.deepEqual(await view(), beforeTools);
   await click('#pointer');
   await click('#present');
   for (let i = 1; i <= 5; i++) {
@@ -131,7 +152,11 @@ async function checkViewer(browser) {
   }
   assert.ok(await page.isHidden('#tour'));
 
+  await click('#plus');
+  const zoomed = await view();
   await page.setViewportSize({ width: 375, height: 667 });
+  await page.waitForSelector('#bar', { state: 'hidden' });
+  assert.deepEqual(await view(), zoomed);
   await page.reload();
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, xs) => cdp.send('Input.dispatchTouchEvent', {
@@ -146,6 +171,65 @@ async function checkViewer(browser) {
   assert.deepEqual(errors, []);
 }
 
+// Exercise the streamed import UI without starting the Python reconstruction pipeline.
+async function checkImport(browser) {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const template = await fs.readFile(path.join(__dirname, 'viewer.html'), 'utf8');
+  const html = template.replace('/*CONFIG*/null', JSON.stringify({
+    local: true, workshop: true, stations: {},
+  }));
+  const points = new Float32Array([0, 0, 0, 1, 1, 1, 0, 1, 0]);
+  const scene = {
+    name: 'xyz', stations: ['sample'], raw: true, origin: [0, 0, 0], objects: [],
+    sampled: 3, records: 3, points: Buffer.from(points.buffer).toString('base64'),
+  };
+  const preview = { stage: 'preview', scene };
+  const done = { stage: 'done', scene, archive: 'AA==' };
+  const failure = { stage: 'error', message: 'Ошибка проверки IFC.' };
+  let events = [preview, done];
+  await page.route('http://localhost:8765/**', route => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: events.map(event => JSON.stringify(event) + '\n').join(''),
+      });
+    }
+    return route.fulfill({ contentType: 'text/html', body: html });
+  });
+  const run = async stream => {
+    events = stream;
+    await page.click('#workshop');
+    await page.waitForSelector('#upload:enabled');
+  };
+  await page.goto('http://localhost:8765/');
+  await run([preview, done]);
+  assert.ok(await page.isVisible('#archive'));
+  await page.click('#upload');
+  await run([failure]);
+  assert.match(await page.innerText('#fileError'), /Ошибка проверки/);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#archive'));
+  await page.click('#leftToggle');
+  await page.click('#upload');
+  await run([preview, failure]);
+  assert.ok(await page.isVisible('#jobStatus'));
+  assert.equal(await page.innerText('#state'), 'Ошибка импорта');
+  assert.ok(await page.isDisabled('#export'));
+  assert.ok(await page.isHidden('#archive'));
+  await page.click('#retryImport');
+  await run([preview]);
+  assert.match(await page.innerText('#jobStatus'), /Соединение прервано/);
+  await page.click('#retryImport');
+  await run([preview, done]);
+  assert.ok(await page.isEnabled('#export'));
+  assert.ok(await page.isVisible('#archive'));
+  assert.ok(await page.isHidden('#retryImport'));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -153,6 +237,7 @@ async function checkViewer(browser) {
   });
   try {
     await checkViewer(browser);
+    await checkImport(browser);
     console.log('Viewer checks passed');
   } finally {
     await browser.close();

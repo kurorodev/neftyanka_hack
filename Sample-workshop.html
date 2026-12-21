@@ -77,7 +77,12 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
 #gapNav button{padding:5px 8px;font-size:12px}
 #inspection{padding:10px;background:#243648;border-radius:8px;font-size:13px;color:#ffda99}#connections{margin-bottom:8px}#job{overflow-wrap:anywhere}
 #job progress{display:block;width:100%;height:7px;accent-color:var(--accent);margin:12px 0}
-#jobTitle{font-weight:600}
+#jobTitle{font-weight:600;overflow-wrap:anywhere;min-width:0}
+#jobStatus{overflow-wrap:anywhere}
+body[data-import=failed] :is(#jobState,#jobStatus,#state){color:#ffb895}
+body[data-import=failed] #state:before{background:#ff9367}
+body[data-import=pending] #state:before{background:#ffbf6c}
+body:not([data-import=failed]) #retryImport{display:none}
 #jobStatus{color:#b8cbd7;margin:5px 0}
 #jobState{color:var(--accent);font-size:12px;white-space:nowrap;flex-shrink:0}
 #presets{display:grid;grid-template-columns:repeat(2,1fr)}
@@ -679,6 +684,18 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  body.importing #stage{grid-area:2/2}
  body.importing #leftGrip,body.importing #rightGrip{display:none}
 }
+@media(min-width:360px) and (max-width:760px){
+ header .actions #contrast{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;font-size:18px}
+}
+@media(min-width:761px) and (max-height:760px){
+ #inspector nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+ #inspector nav button{min-width:0}
+ #menus details>div{max-height:calc(100dvh - 48px);overflow-y:auto}
+}
+@media(max-width:359px){
+ .tools button{padding-inline:3px;font-size:11px}
+ .zoom button{width:29px}
+}
 /* Search and filters affect the tree only. */
 #finder{display:grid;gap:6px;margin:10px 0}
 #finder #search,#finder #scope{width:100%;margin:0;min-width:0}
@@ -854,6 +871,7 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  <div class="row"><span id="jobTitle"></span><span id="jobState" class="count"></span></div>
  <progress id="progress" max="7" value="0"></progress>
  <div id="jobStatus" role="status"></div>
+ <button id="retryImport" class="wide gap">Открыть другой скан</button>
  <button id="archive" class="primary wide gap" hidden>Скачать результат · ZIP</button>
 </section>
 <section id="intro" hidden>
@@ -1327,7 +1345,7 @@ function buildAnnotations(){
   label.className='callout';
   label.innerHTML='<i class="dot '+kind+'"></i>'+(kind==='shell'?'Стенка':types[kind])+' № '+obj.id+'<b>'+
    (obj.radius?'Ø '+Math.round(obj.radius*2000)+' мм':obj.length.toFixed(2).replace('.',',')+' м')+'</b>';
-  label.onclick=()=>{select(obj.id);$('info').scrollIntoView({block:'nearest'})};
+  label.onclick=()=>{select(obj.id);revealSelection()};
   $('annotations').append(label);labels.push({obj,label});
   if(labels.length===2)break;
  }
@@ -1394,7 +1412,7 @@ function syncInputs(){
  $('pointSize').hidden=!layers.cloud;
 }
 function persistLayers(){
- if(route||alignmentView||!storageKey||$('upload').disabled)return;
+ if(route||alignmentView||!storageKey||$('upload').disabled||document.body.dataset.import)return;
  try{
   localStorage.setItem(storageKey,JSON.stringify({layers,glass:$('glass').checked,preset:document.querySelector('#stages .active')?.dataset.view}));
  }catch{}
@@ -1471,6 +1489,11 @@ function stopMotion(){
 function restoreView(v){
  stopMotion();({focus,span,angle,pitch}=v);$('slice').value=v.slice;cut();
 }
+function useHistory(views=[]){
+ historyViews=views;
+ $('undo').disabled=!views.length;
+ lastWheel=-Infinity;
+}
 function remember(){
  if(!data||tourState||tool||!focus)return;
  historyViews.push(viewpoint());if(historyViews.length>24)historyViews.shift();$('undo').disabled=false;
@@ -1480,7 +1503,9 @@ function routeStart(){
  stopMotion();
  $('glassLabel').hidden=true;
  const query=$('search').value,scope=$('scope').value;resetFilters();
- return {layers,hidden,focus,span,pitch,angle,slice:$('slice').value,query,scope};
+ const state={layers,hidden,...viewpoint(),query,scope,selected,historyViews,homeSpan};
+ useHistory();
+ return state;
 }
 function isolateObject(o){
  route=routeStart();
@@ -1523,8 +1548,8 @@ function setLayers(values,preset){
 $('home').onclick=()=>{
  if(!data)return;
  if(route)$('backRoute').click();
- homeBackup={camera:viewpoint(),layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,scope:$('scope').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
- $('undoView').hidden=false;
+ homeBackup={camera:viewpoint(),historyViews,homeSpan,layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,scope:$('scope').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
+ useHistory();$('undoView').hidden=false;
  hidden=new Set();$('glass').checked=false;resetFilters();
  setLayers(initialLayers,initialPreset);angle=.61;pitch=.55;$('slice').value=1000;
  fit();list();select(null);persistLayers();
@@ -1532,7 +1557,7 @@ $('home').onclick=()=>{
 $('undoView').onclick=()=>{
  const v=homeBackup;homeBackup=null;$('undoView').hidden=true;
  setLayers(v.layers,v.preset);hidden=v.hidden;$('glass').checked=v.glass;$('search').value=v.query;$('scope').value=v.scope;
- restoreView(v.camera);list();select(v.selected);persistLayers();
+ useHistory(v.historyViews);homeSpan=v.homeSpan;restoreView(v.camera);list();select(v.selected);persistLayers();
 };
 
 // Both halves share the same camera and clipping plane.
@@ -1597,7 +1622,12 @@ function arrangeWorkspace(){
 }
 desktop.addEventListener('change',()=>{
  arrangeWorkspace();
- if(data){list();fit();if(selected)select(selected)}
+ if(data){
+  list();
+  if(!route&&!tool&&!tourState&&span===homeSpan&&!historyViews.length)fit();
+  else draw();
+  if(selected)select(selected);
+ }
 });
 function setDock(side,shown){
  document.body.classList.toggle(side+'Closed',!shown);
@@ -1635,7 +1665,7 @@ function rows(host,table){
 }
 function refreshProject(){
  const name=$('caption').firstElementChild.textContent;
- $('docName').textContent=data.run?.source==='Sample-workshop'?'Sample-workshop.laz':name;
+ $('docName').title=$('docName').textContent=data.run?.source==='Sample-workshop'?'Sample-workshop.laz':name;
  $('treeRoot').innerHTML=glyph('folder');
  $('treeRoot').append($('docName').textContent);
  rows($('fileProps'),[['Объект',document.querySelector('header .sub').textContent],['Точек в выборке',format(data.sampled)],['Единицы','Метры'],['Метод',$('mode').textContent]]);
@@ -1686,8 +1716,9 @@ function updateStatus(){
  if(!desktop.matches)return;
  const view=route?(route.kind||'Проверка'):document.querySelector('#stages .active')?.textContent||'Выбранные слои';
  const proj=document.querySelector('#angles .active')?.textContent||'Произвольный вид';
- const status=tool==='measure'?'Измерение':tool==='compare'?'Сравнение':selected?(hidden.has(selected)?'Скрыт':'Выбран')+' № '+selected:route?view:panning?'Панорама':'Готово';
- const hint=tool==='measure'?'Щелчок — выбрать точку  ·  Esc — выйти':tool==='compare'?'Перетащите границу  ·  Esc — выйти':panning?'Перетаскивание — сдвиг  ·  V — выбор':'ЛКМ — выбор и вращение  ·  ПКМ — меню и сдвиг  ·  Колесо — масштаб';
+ const importing=document.body.dataset.import;
+ const status=importing==='failed'?'Ошибка импорта':importing==='pending'?'Обработка · '+$('jobState').textContent:tool==='measure'?'Измерение':tool==='compare'?'Сравнение':selected?(hidden.has(selected)?'Скрыт':'Выбран')+' № '+selected:route?view:panning?'Панорама':'Готово';
+ const hint=importing==='failed'?'Показан предварительный скан. Экспорт недоступен.':tool==='measure'?'Щелчок — выбрать точку  ·  Esc — выйти':tool==='compare'?'Перетащите границу  ·  Esc — выйти':panning?'Перетаскивание — сдвиг  ·  V — выбор':'ЛКМ — выбор и вращение  ·  ПКМ — меню и сдвиг  ·  Колесо — масштаб';
  for(const [id,text] of [['docView',proj+'   /   '+view],['state',status],['mouseHint',hint],['magnification','Масштаб  '+Math.round(homeSpan/span*100)+' %']]){
   if($(id).textContent!==text)$(id).textContent=text;
  }
@@ -1824,7 +1855,7 @@ document.addEventListener('keydown',e=>{
   const opener=$('menus').querySelector('[open] summary');closeMenus();opener?.focus();
   e.stopImmediatePropagation();return;
  }
- if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea'))return;
+ if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input:not([type=checkbox]):not([type=range]),select,textarea'))return;
  const key=e.key==='?'?'?':e.shiftKey&&e.code==='KeyF'?'shift+f':e.code.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 
  if(keyMap.has(key)&&available(keyMap.get(key))){e.preventDefault();if(!e.repeat)execute(keyMap.get(key))}
@@ -1856,33 +1887,44 @@ function projectBreakdown(){
  }
 }
 function resetWorkspace(keep){
- stopMotion();historyViews=[];$('undo').disabled=true;$('undoView').hidden=true;
+ stopMotion();useHistory();homeBackup=null;$('undoView').hidden=true;
  if(tool)endTool(false);
  if(tourState)endTour(false);
  if(!keep){scrollPositions={};$('glass').checked=false;storageKey=null}
 }
-function startTool(name){
+function startTool(name,detail=null){
  if(route)$('backRoute').click();
- stopMotion();toolView={...viewpoint(),height:canvas.clientHeight};tool=name;anchors=[];
+ stopMotion();
+ const height=canvas.clientHeight;
+ toolView={camera:viewpoint(),detail,opener:detail?$('compareDetail'):$(name)};
+ tool=name;anchors=[];
  document.body.dataset.tool=name;
- span*=canvas.clientHeight/toolView.height;
+ toolView.scale=canvas.clientHeight/height;
+ if(detail)frameObject(detail);
+ else span*=toolView.scale;
  $('divider').value=50;
  $('splitPane').hidden=name!=='compare';$('markers').toggleAttribute('hidden',name!=='measure');
  $('toolStrip').hidden=false;
  $('clearMeasure').hidden=true;
  $('view').classList.toggle('measuring',name==='measure');
- $('toolPrompt').textContent=name==='compare'?'Перемещайте разделитель для сравнения':'Выберите первую точку скана';
+ $('toolPrompt').textContent=detail?types[detail.type]+' № '+detail.id+' · Перемещайте разделитель':name==='compare'?'Перемещайте разделитель для сравнения':'Выберите первую точку скана';
  $('stopTool').textContent=name==='compare'?'Завершить сравнение':'Завершить замер';
  $(name==='compare'?'divider':'stopTool').focus({preventScroll:true});
  draw();
 }
 function endTool(restore=true){
- const opener=$(tool);
+ const {camera:before,scale,opener,detail}=toolView;toolView=null;
  tool='';delete document.body.dataset.tool;
  $('markers').setAttribute('hidden','');
  $('splitPane').hidden=$('toolStrip').hidden=true;
  $('view').classList.remove('measuring');
- if(restore){stopMotion();span*=canvas.clientHeight/toolView.height;draw();opener?.focus({preventScroll:true})}
+ if(restore){
+  stopMotion();
+  if(detail)restoreView(before);
+  else{span=span===before.span*scale?before.span:span/scale;draw()}
+  opener?.focus({preventScroll:true});
+  if(detail&&!desktop.matches)revealSelection();
+ }
 }
 $('compare').onclick=()=>startTool('compare');
 $('measure').onclick=()=>startTool('measure');
@@ -2044,7 +2086,7 @@ function updateVisibility(){
  hint.hidden=$('stages').hidden;
  hint.textContent=route?'Выбор режима вернёт всю сцену.':viewDescriptions[active]||'Видимость настроена вручную в разделе «Слои».';
  for(const b of $('stages').querySelectorAll('button')){
-  b.title=viewDescriptions[b.dataset.view]||b.title;
+  if(!b.disabled)b.title=viewDescriptions[b.dataset.view]||b.title;
   b.setAttribute('aria-pressed',!route&&b.classList.contains('active'));
  }
 }
@@ -2105,7 +2147,7 @@ function draw(pick=false){
  gl.uniform1f(U.clipZ,clipZ);gl.uniform1f(U.pointSize,(route?.detail?5:Number($('density').value))*dpr);
  const mode=tourState?.mode;
  const split=tool==='compare',scan=tool==='measure'||mode==='points'||mode==='labels';
- gl.uniform1f(U.highlight,mode==='detail'?tourState.object.id:mode?0:selected||0);
+ gl.uniform1f(U.highlight,mode==='detail'?tourState.object.id:mode?0:toolView?.detail?.id||selected||0);
  const boundary=Math.round(w*Number($('divider').value)/100);
  if(split)gl.enable(gl.SCISSOR_TEST);
  const translucent=obj=>$('glass').checked&&['vertical','wall'].includes(obj.type)&&!pick&&!mode;
@@ -2151,9 +2193,9 @@ function draw(pick=false){
    continue;
   }
   let first=0;
-  if(!mode&&hidden.size&&obj.ranges){
+  if(!mode&&(hidden.size||toolView?.detail)&&obj.ranges){
    for(const range of obj.ranges){
-    if(!hidden.has(range.id))continue;
+    if(toolView?.detail?range.id===toolView.detail.id:!hidden.has(range.id))continue;
     if(range.start>first)gl.drawArrays(gl.TRIANGLES,first,range.start-first);
     first=range.end;
    }
@@ -2305,7 +2347,7 @@ function axisOverview(){
   btn.onclick=()=>{
    focus=[...parts[0].center];focus[2]=(start+end)/2;
    span=(end-start)*1.18;pitch=.12;
-   $('slice').value=1000;cut();select(parts[0].id);$('info').scrollIntoView({block:'nearest'});
+   $('slice').value=1000;cut();select(parts[0].id);revealSelection();
   };
   panel.append(btn);
  }
@@ -2450,7 +2492,7 @@ function inspectPlane(o,pair=null){
   hidden.delete(o.id);focus=[...o.center];angle=front+.42;pitch=.37;
   span=Math.max(9,Math.hypot(...o.size)*1.65)*Math.max(1,canvas.clientHeight/canvas.clientWidth);
   $('slice').value=1000;cut();list();select(o.id);
-  $('info').scrollIntoView({block:'nearest'});
+  revealSelection();
  });
  for(const edge of fp.neighbours){
   const next=data.objects.find(p=>p.id===edge.id&&p.levelCheck);
@@ -2619,16 +2661,24 @@ $('backRoute').onclick=()=>{
   }
   const extra=drawables.pop();
   gl.deleteVertexArray(extra.vao);extra.buffers.forEach(b=>gl.deleteBuffer(b));
-  $('inspection').hidden=true;$('save').disabled=false;
+  $('inspection').hidden=true;$('save').disabled=!!alignmentView;
  }
- ({layers,hidden,focus,span,pitch,angle}=route);
+ const previousId=route.selected;
+ useHistory(route.historyViews);
+ ({layers,hidden,focus,span,pitch,angle,homeSpan}=route);
  stopMotion();
  $('glassLabel').hidden=!$('layers').querySelector('.vertical,.wall');
  $('search').value=route.query;$('scope').value=route.scope;
  $('slice').value=route.slice;route=null;
  $('backRoute').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;
- $('pointSize').hidden=!layers.cloud;cut();list();select(null);
+ $('pointSize').hidden=!layers.cloud;cut();list();select(previousId);
 };
+function revealSelection(){
+ const info=$('info'),stage=$('stage');
+ if(!desktop.matches&&getComputedStyle(stage).position==='sticky'){
+  window.scrollTo(0,scrollY+info.getBoundingClientRect().top-stage.offsetHeight);
+ }else info.scrollIntoView({block:desktop.matches?'nearest':'start'});
+}
 function select(id){
  selected=id;
 
@@ -2669,7 +2719,7 @@ function select(id){
   if(desktop.matches)addDimensions(o);
   if(!route&&data.objects.length&&!hidden.has(id)){
    const b=document.createElement('button');b.textContent='Сравнить со сканом';b.className='wide gap';b.id='compareDetail';
-   b.onclick=()=>startTool('compare');$('info').append(b);
+   b.onclick=()=>startTool('compare',o);$('info').append(b);
   }
   if(!route){
    const isolate=document.createElement('button');
@@ -2709,7 +2759,7 @@ function select(id){
   }
   if(o.scanCheck){
    const check=o.scanCheck,summary=document.createElement('div');
-   summary.textContent='Подтверждено сечений · '+check.supported+' из '+check.bins+' сечений'+
+   summary.textContent='Подтверждено сечений · '+check.supported+' из '+check.bins+
       (check.longestGap>0?' · пробел до '+check.longestGap.toFixed(2)+' м':'');
    const bar=document.createElement('progress');bar.max=check.bins;bar.value=check.supported;
    bar.setAttribute('aria-label','Подтверждённые сечения');summary.append(bar);
@@ -2778,7 +2828,7 @@ function blockControls(grid){
   const obj=data.objects.filter(o=>o.steelCheck&&o.ownerBlock===code)
    .sort((a,b)=>b.steelCheck.common-a.steelCheck.common||b.steelCheck.points-a.steelCheck.points)[0];
   select(obj.id);
-  $('info').scrollIntoView({block:'nearest'});
+  revealSelection();
  };
  const shared=data.objects.filter(o=>o.blocks?.length>1);
  next.hidden=!shared.length;
@@ -2787,7 +2837,7 @@ function blockControls(grid){
   const obj=shared[(shared.findIndex(o=>o.id===selected)+1)%shared.length];
   $('overview').click();picker.value=obj.ownerBlock;
   select(obj.id);$('zoom').click();
-  $('info').scrollIntoView({block:'nearest'});
+  revealSelection();
  };
 }
 function list(){
@@ -2820,7 +2870,7 @@ function list(){
   btn.onclick=()=>{
    if(off)enableLayer(o);
    select(o.id);
-   $('info').scrollIntoView({block:'nearest'});
+   revealSelection();
   };appendToTree(btn,o,off);
  }
  filterObjects();updateVisibility();
@@ -2932,6 +2982,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  }
  const stages=$('stages'),legend=$('legend'),run=data.run;
  alignmentView='';
+ for(const b of $('stages').querySelectorAll('button'))b.classList.remove('active');
  previewStations(config.alignment,run?.registration);
  stages.hidden=!data.semantic;
  $('overview').hidden=!(data.patches||data.surface);
@@ -2949,7 +3000,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(data.semantic){
   const count=data.semantic.counts;
   const total=Object.values(count).reduce((a,b)=>a+b,0);
-  const fraction=(100*(total-count.unassigned)/total).toFixed(1);
+  const fraction=total?(100*(total-(count.unassigned||0))/total).toFixed(1).replace('.',','):'0';
   const metric=document.createElement('div');
   metric.textContent='Доля классифицированных точек · '+fraction+'% из '+format(total)+' точек на экране';
   legend.append(metric);
@@ -2990,7 +3041,15 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   }
   $('layers').onchange=()=>{resetPreset();updateVisibility();draw()};
   const toggleFrame=frameButton.onclick;
-  frameButton.onclick=()=>{resetPreset();toggleFrame();persistLayers()};
+  let previousMode;
+  frameButton.onclick=()=>{
+   stopMotion();
+   const returning=!!savedLayers;
+   if(!returning)previousMode=stages.querySelector('.active')?.dataset.view;
+   resetPreset();toggleFrame();
+   if(returning&&previousMode)preset(previousMode);
+   persistLayers();
+  };
  }
  $('caption').hidden=false;
  const title=data.tiling?'Ось · Площадка по блокам':run?.source==='Sample-workshop'?'Синтетический скан · LAZ':run?'Ось · Трек 1':data.raw?'Ось · XYZ':building?'КУ-2 · Участок S095':site?'КУ-2 · Общий вид':data.stations.join(' + ');
@@ -3025,7 +3084,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  const guide=document.createElement('details'),label=document.createElement('summary');
  label.textContent='Как читать результаты';guide.append(label,$('help').textContent);
  $('help').replaceChildren(guide);
- $('info').hidden=true;$('save').disabled=false;
+ $('info').hidden=true;$('save').disabled=!!alignmentView;
  initialLayers={...layers};
  initialPreset=document.querySelector('#stages button.active')?.dataset.view;
  $('glassLabel').hidden=!kinds.some(k=>k==='vertical'||k==='wall');
@@ -3036,7 +3095,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(keepCamera){list();draw();return}
  $('slice').value=1000;
  angle=building ? .34 : .61;pitch=building ? .34 : .55;fit();
- if(!location.hash)restoreLayers();
+ if(!location.hash&&!document.body.dataset.import)restoreLayers();
  list();draw();
  if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();
  if(location.hash==='#walls'&&data.tiling&&!$('wallBlock').hidden)$('wallBlock').click();
@@ -3068,6 +3127,7 @@ async function load(){
    if(!response.ok)throw Error(scene.error);
    show(scene);
   }
+  delete document.body.dataset.import;updateStatus();
   $('busy').hidden=true;
  }catch(e){error(e.message)}
  finally{clearInterval(timer);buttons.forEach(k=>$(k).disabled=false);$('save').disabled=!data}
@@ -3099,7 +3159,7 @@ function pick(e){
  gl.readPixels(Math.floor((e.clientX-rect.left)*canvas.width/rect.width),Math.floor((rect.bottom-e.clientY)*canvas.height/rect.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,value);
  const id=value[0]+256*value[1];
  select(id||null);
- if(id)$('info').scrollIntoView({block:'nearest'});
+ if(id)revealSelection();
 }
 function emptyState(empty){
  document.body.classList.toggle('empty',empty);
@@ -3130,7 +3190,7 @@ $('closeImport').onclick=()=>{
  closeImport();
  $('upload').focus();
 };
-$('upload').onclick=chooseCloud;
+$('retryImport').onclick=$('upload').onclick=chooseCloud;
 $('choose').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=()=>{
  const file=$('fileIn').files[0];
@@ -3164,6 +3224,7 @@ function importEvent(msg,filename){
   $('jobState').textContent=step+' / 7';
   $('jobStatus').textContent=text;
   $('progress').value=step;
+  if(data)updateStatus();
  }
  if(msg.stage==='preview'){
   $('station').value='';
@@ -3195,7 +3256,8 @@ function importEvent(msg,filename){
  }
  if(['preview','context','objects','done'].includes(msg.stage)){
   $('caption').firstElementChild.textContent=filename;
-  $('docName').textContent=filename;
+  $('docName').title=$('docName').textContent=filename;
+  $('projectList').querySelector('p').textContent=filename;
   $('treeRoot').lastChild.textContent=filename;
   document.title=filename+' — Ось BIM';
   $('export').disabled=$('present').disabled=$('save').disabled=msg.stage!=='done';
@@ -3204,7 +3266,10 @@ function importEvent(msg,filename){
 }
 async function importCloud(file,preset='example'){
  const hadIfc=!$('ifc').hidden;
- const previous=[$('jobTitle').textContent,$('jobStatus').textContent,$('archive').onclick];
+ const previous={
+  title:$('jobTitle').textContent,status:$('jobStatus').textContent,state:$('jobState').textContent,
+  download:$('archive').onclick,hidden:$('job').hidden,phase:document.body.dataset.import
+ };
  const filename=file?file.name:preset==='example'?'S008.ply':'Тестовый цех · синтетический LAZ';
  const format=file?filename.split('.').pop().toLowerCase():preset;
  const units=file?$('unitsIn').value:'m';
@@ -3219,13 +3284,16 @@ async function importCloud(file,preset='example'){
  controls.forEach(k=>$(k).disabled=true);
  closeImport();
  $('busy').hidden=true;
+ document.body.dataset.import='pending';
+ setDock('left',true);
  $('job').hidden=false;
  $('jobTitle').textContent=filename;
  $('jobState').textContent='0 / 7';$('jobStatus').textContent='Подготовка файла…';
  $('ifc').hidden=true;
  $('archive').hidden=true;$('archive').onclick=null;
  $('progress').hidden=false;$('progress').value=0;
- document.querySelector('aside').scrollTop=0;
+ $('inspector').scrollTop=0;
+ if(data)updateStatus();
  let received=false,finished=false;
  try{
   const res=await fetch('/import?format='+format+'&units='+units,{
@@ -3242,29 +3310,38 @@ async function importCloud(file,preset='example'){
     const line=pending.join('');pending=[];
 
     const msg=JSON.parse(line);
-    if(msg.stage==='preview')received=true;
     importEvent(msg,filename);
+    if(msg.stage==='preview')received=true;
     if(msg.stage==='done')finished=true;
    }
    pending.push(lines.at(-1));
   }
   if(!finished)throw Error('Соединение прервано. Проверьте окно приложения.');
+  delete document.body.dataset.import;
  }catch(e){
-  $('jobState').textContent='Ошибка';$('jobStatus').textContent=e.message;
+  const message=e instanceof SyntaxError?'Получен неполный ответ. Повторите импорт.':
+   e instanceof TypeError&&/fetch|network|load failed/i.test(e.message)?'Нет связи с приложением. Проверьте локальный сервер.':e.message;
   $('progress').hidden=true;
   if(!received){
-   chooseCloud();fileError(e.message);
+   if(previous.phase)document.body.dataset.import=previous.phase;
+   else delete document.body.dataset.import;
    $('ifc').hidden=!hadIfc;
-   $('job').hidden=!previous[2];
-   if(previous[2]){
-    $('jobTitle').textContent=previous[0];$('jobStatus').textContent=previous[1];
-    $('jobState').textContent='Готово';$('archive').hidden=false;$('archive').onclick=previous[2];
-   }
+   $('job').hidden=previous.hidden;
+   $('jobTitle').textContent=previous.title;$('jobStatus').textContent=previous.status;
+   $('jobState').textContent=previous.state;$('archive').hidden=!previous.download;$('archive').onclick=previous.download;
+   chooseCloud();fileError(message);
+  }else{
+   document.body.dataset.import='failed';
+   $('jobState').textContent='Ошибка';
+   $('jobStatus').textContent=message.replace(/[.\s]+$/,'')+'. Открыт предварительный скан. Экспорт недоступен.';
+   setDock('left',true);$('inspector').scrollTop=0;
   }
  }finally{
   controls.forEach(k=>$(k).disabled=false);
-  $('export').disabled=!data;$('present').disabled=!data?.objects.length;
-  $('save').disabled=!data||!!alignmentView;
+  const incomplete=!data||!!document.body.dataset.import;
+  $('export').disabled=incomplete;$('present').disabled=incomplete||!data?.objects.length;
+  $('save').disabled=incomplete||!!alignmentView||!!route?.detail;
+  if(data)updateStatus();
  }
 }
 
