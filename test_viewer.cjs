@@ -21,12 +21,39 @@ async function checkViewer(browser) {
   await page.goto(demo);
   await page.waitForSelector('#busy', { state: 'hidden' });
 
+  assert.equal(await page.innerText('#totals .dial'), '81%');
+  assert.equal(await page.evaluate(() => reveal), 1);
+  await click('#totals .dial');
+  assert.ok(await page.isVisible('#downloads'));
+  await escape();
+  await click('#plus');
+  assert.equal(await page.getAttribute('#collapse', 'aria-expanded'), 'false');
+  await click('#fit');
+  assert.equal(await page.getAttribute('#collapse', 'aria-expanded'), 'true');
+  assert.equal(await page.evaluate(() => gl.getError()), 0);
+
   async function download(id, count) {
     await click('#export');
     assert.match(await page.innerText(id), new RegExp('· ' + count + '$'));
     const [file] = await Promise.all([page.waitForEvent('download'), click(id)]);
     return fs.readFile(await file.path());
   }
+  // Drag the glass selector without also activating the original button.
+  async function dragSegment(source, destination) {
+    const start = await page.locator(source).boundingBox();
+    const end = await page.locator(destination).boundingBox();
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 4 });
+    await page.mouse.up();
+    assert.equal(await page.getAttribute(destination, 'aria-pressed'), 'true');
+  }
+  await dragSegment('[data-panel="scene"]', '[data-panel="layerSection"]');
+  await tab('scene');
+  await dragSegment('#iso', '#top');
+  await click('#iso');
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(
+    a => a.effect?.target?.classList.contains('lens')).length), 0);
   const ifc = await download('#ifc', 22);
   assert.deepEqual(ifc, await fs.readFile(path.join(__dirname, 'Sample-workshop.ifc')));
   for (const [view, count] of [['envelope', 23], ['points', 0], ['model', 27]]) {
@@ -62,11 +89,13 @@ async function checkViewer(browser) {
   assert.ok(await page.isChecked('#glass'));
   await click('#home');
   await tab('scene');
+  const before = await page.evaluate(() => span);
   await click('#compare');
   await page.locator('#divider').press('ArrowRight');
   assert.equal(await page.inputValue('#divider'), '51');
   await escape();
 
+  assert.ok(Math.abs(await page.evaluate(() => span) - before) < 1e-6);
   await click('#measure');
   // Project two actual samples using the current camera, then click them.
   const positions = await page.evaluate(() => [200, 400].map(i => {
@@ -91,6 +120,7 @@ async function checkViewer(browser) {
   const touch = (type, xs) => cdp.send('Input.dispatchTouchEvent', {
     type, touchPoints: xs.map((x, id) => ({ x, y: 240, id })),
   });
+  assert.ok(await page.isVisible('#present span'));
   const initialSpan = await page.evaluate(() => span);
   await touch('touchStart', [150, 230]);
   await touch('touchMove', [110, 270]);
