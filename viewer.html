@@ -1,0 +1,1515 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScanBIM · КУ-2</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#2c3b48;--muted:#9aafbf;--accent:#65e4cc;--panel:#111d28}
+body{margin:0;color:#e6eff6;background:#0b141e;font:14px/1.45 system-ui,sans-serif}
+header,footer,.row,.tools,label{display:flex;align-items:center;gap:10px}
+header,footer{padding:0 20px;justify-content:space-between;background:#101b25}
+header{height:64px;border-bottom:1px solid var(--line)}
+strong{font-size:20px;letter-spacing:-.7px}strong b{color:var(--accent)}
+.logo{width:24px;height:24px;border:2px solid var(--accent);transform:rotate(30deg);border-radius:5px;box-shadow:inset 0 0 0 4px var(--panel),inset 0 0 0 6px var(--accent)}
+small,footer,.sub{color:var(--muted);font-size:12px}
+main{display:grid;grid-template-columns: minmax(0,1fr) 316px;height:calc(100dvh - 100px)}
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 48%,#1d3346,#0b141e 78%)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.tools,#caption,#scale,#busy{position:absolute;background:#111e2be8;border:1px solid var(--line);border-radius:9px}
+.tools{left:16px;top:16px;padding:4px;gap:2px}
+#caption{left:16px;bottom:16px;padding:10px 14px;max-width:70%;pointer-events:none}
+#scale{right:16px;bottom:16px;text-align:center;padding:6px 12px;pointer-events:none}
+#ruler{border:1px solid var(--accent);border-top:0;height:5px}
+#busy{top:48%;left:50%;transform:translate(-50%,-50%);padding:16px 22px;max-width:90%;z-index:2}
+aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line)}
+section{padding:16px 18px;border-bottom:1px solid var(--line)}
+h2{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+button,select{background:#1d2c3b;color:inherit;font:inherit;font-weight:500;cursor:pointer;border:1px solid #35495b;border-radius:6px;padding:8px 11px}
+button:hover,select:hover,button.active{background:#294659;color:#fff}
+.tools button{background:transparent;border:0;font-size:13px}.tools button:hover,.tools button.active{background:#2c4458}
+button.primary{background:var(--accent);color:#082621;border-color:transparent;font-weight:650}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+select{max-width:100%;width:100%}
+label{margin:9px 0;cursor:pointer}input{accent-color:var(--accent);margin:0}input[type=range]{width:100%}
+.row{justify-content:space-between}.gap{margin-top:12px}.wide{width:100%}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+.shell{background:#bee457}
+#shellGrid{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;margin:6px 0}
+#shellGrid i{height:5px;border-radius:1px;background:#374859}
+.vertical{background:#57aead}.horizontal{background:#6389ac}.bend{background:#ff628f}.pipe{background:#ffad52}.wall{background:#57c7be}.slab{background:#789fce}.member{background:#d2dfec}.beam{background:#65d5fc}.column{background:#c59aff}.cloud{background:#bfdae9}.surface{background:#a5b7c8}.site{background:#5b8399}
+.count{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+#axes{margin-top:9px}
+#axes button{display:block;width:100%;margin-top:6px;padding:7px 9px}
+.track{display:block;height:8px;position:relative;background:#0b141e;margin:6px 0 2px}
+.track i{position:absolute;height:100%;top:0;background:#c59aff}
+.track i.steel-gap,.track i.trace{background:#65e4cc}
+#items{max-height:270px;overflow:auto;margin-top:8px}
+#items button{width:100%;display:flex;gap:8px;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:13px;padding:9px 4px}
+#items button.active,#items button:hover{background:#254052}
+#info{background:#192c3b;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px}
+#info .row{margin-top:6px}#info button{font-size:12px}
+footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!important}
+@media(max-width:760px){main{display:block;height:auto}#stage{height:59dvh}aside{border-left:0}footer,.desktop{display:none}header{height:54px;padding:0 12px}strong{font-size:17px}.tools{top:8px;left:8px}.tools button{padding:6px 8px}#caption{left:8px;bottom:8px;font-size:12px}#scale{right:8px;bottom:8px}}
+#presets,#comparison{display:flex;gap:4px}#stages button{flex:1;padding:7px 3px;font-size:13px}
+#comparison{margin-bottom:5px}
+#stationsLegend{font-size:12px;margin:10px 0;overflow-wrap:anywhere}
+#stationsLegend .dot{margin-right:6px}
+#stationsLegend div{margin-top:5px}
+#stages button.active{background:#65e4cc;color:#102637;font-weight:600}
+#legend{margin-top:10px;font-size:12px}#legend .row{margin-top:5px}
+.unassigned{background:#4f6579}
+.context{background:#91a9b9}
+#importBox{position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,93%);max-height:94%;overflow:auto;background:#132331fa;border:1px solid #354c5c;border-radius:17px;padding:26px;box-shadow:0 20px 70px #0005}
+#closeImport{position:absolute;right:13px;top:12px;padding:0 7px;font-size:20px}
+#importBox h1{font-size:23px;margin:9px 0 17px;letter-spacing:-.7px}
+.eyebrow{font-size:11px;letter-spacing:1.6px;color:var(--accent);font-weight:600}
+#unitsIn{width:auto;margin-left:auto}
+#dropZone{display:flex;flex-direction:column;align-items:center;gap:8px;margin:16px 0 12px;border:1px dashed #538a91;border-radius:11px;background:#10202c;padding:21px 8px}
+#openBlocks,#openFrame,#openReview{display:block;color:var(--accent);margin-top:14px;text-align:center}#dropZone svg,#offline a{color:var(--accent)}
+#dropZone.over{background:#1b3c44;border-color:var(--accent)}
+#choose{padding:9px 28px}
+#fileError{color:#ffb584;overflow-wrap:anywhere;margin-top:8px}
+#stationTrials{margin-top:11px;color:#c5d6e4;font-size:12px}
+#stationTrials table{border-collapse:collapse;width:100%;margin-top:4px;text-align:right;font-size:11px}
+#stationTrials :is(th,td){padding:4px 2px;border-bottom:1px solid #3a5265}
+#stationTrials :is(th,td):first-child{text-align:left}
+#stationTrials .winner{color:#70efd2;font-weight:600}
+#gapNav{justify-content:space-between;margin:0 0 10px;color:#deebf6}
+#gapNav button{padding:5px 8px;font-size:12px}
+#inspection{padding:10px;background:#243648;border-radius:8px;font-size:13px;color:#ffda99}#connections{margin-bottom:8px}#job{overflow-wrap:anywhere}
+#job progress{display:block;width:100%;height:7px;accent-color:var(--accent);margin:12px 0}
+#jobTitle{font-weight:600}
+#jobStatus{color:#b8cbd7;margin:5px 0}
+#jobState{color:var(--accent);font-size:12px;white-space:nowrap;flex-shrink:0}
+#upload{background:#24404a;color:var(--accent);border-color:#38626b}
+#presets{display:grid;grid-template-columns:repeat(2,1fr)}
+#presets:has(#overview[hidden]){grid-template-columns:repeat(3,1fr)}
+#stage.empty .tools,#stage.empty #scale,#stage.empty #caption,body.empty #layerSection,body.empty #help,body.empty #objects{display:none}
+#intro{line-height:1.65;color:#aec4d2}
+#intro ol{padding-left:20px}
+#intro li{margin:8px 0}
+#intro li::marker{color:var(--accent)}
+#caption{overflow-wrap:anywhere}
+@media(max-width:850px){.desktop{display:none}header{padding:0 10px}header .row{gap:4px}header button{padding:7px}main{grid-template-columns:minmax(0,1fr) 266px}section{padding:12px}#importBox{padding:18px}}
+@media(max-width:620px){main{grid-template-columns:1fr;grid-template-rows:60% 40%}body.empty main{grid-template-rows:86% 14%}aside{border-top:1px solid var(--line)}.logo,footer span:first-child{display:none}header strong{font-size:16px}header button{font-size:11px}#stage .tools{left:6px;top:6px}.tools button{padding:6px;font-size:12px}#caption{font-size:12px}}
+</style></head>
+<body>
+<header><div class="row"><i class="logo"></i><strong>Scan<b>BIM</b></strong><span class="desktop sub">/ &nbsp; ТНПЗ &nbsp; · &nbsp; КУ-2</span></div>
+<div class="row"><small id="mode" class="desktop"></small><button id="upload">↑ Загрузить облако</button><button id="ifc" class="primary" hidden title="Все экспортируемые элементы сцены, включая скрытые">↓ IFC сцены</button><button id="save" disabled>↓ JSON</button></div></header>
+<main><div id="stage"><canvas id="view"></canvas>
+<div class="tools"><button id="iso">Изометрия</button><button id="top">Сверху</button><button id="front">Спереди</button><button id="fit" title="Вписать сцену">Вписать</button></div>
+<div id="caption" hidden></div><div id="scale"><small id="units"></small><div id="ruler"></div></div>
+<div id="importBox" hidden>
+ <button id="closeImport" aria-label="Закрыть" hidden>×</button>
+ <div class="eyebrow">SCANBIM &nbsp; / &nbsp; НОВЫЙ СКАН</div>
+ <h1>Загрузить облако точек</h1>
+ <div id="offline" hidden>
+  <p>Чтобы построить модель из своего файла, запустите <b>Start-ScanBIM.command</b> в папке проекта на Mac. Откроется локальное приложение. Оставьте окно терминала открытым до завершения обработки.</p>
+  <a href="http://127.0.0.1:8765/?import=1" target="_blank" rel="noopener">Открыть запущенное приложение ↗</a>
+ </div>
+ <div id="online" hidden>
+  <div class="row"><span>Единицы координат</span><select id="unitsIn" aria-label="Единицы координат"><option value="m">Метры</option><option value="mm">Миллиметры</option></select></div>
+  <input type="file" id="fileIn" accept=".las,.laz,.ply,.xyz,.txt" hidden>
+  <div id="dropZone">
+   <svg width="44" height="38" viewBox="0 0 44 38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 24V4m-7 7 7-7 7 7M7 22v8q0 3 3 3h24q3 0 3-3v-8"/><path opacity=".5" stroke-dasharray="1 4" d="M5 14h8m18 0h8M3 18h13m12 0h13"/></svg>
+   <button id="choose" class="primary">Выбрать файл</button>
+   <span>или перетащите его сюда</span>
+   <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
+  </div>
+  <small>Один участок до 250 м по каждой оси. Ось Z направлена вверх. Для текста — X Y Z через пробелы, без заголовка.</small>
+  <button id="workshop" class="wide gap" hidden>Тестовый цех · синтетический LAZ</button>
+  <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
+  <a id="openBlocks" href="/blocks" target="_blank" rel="noopener" hidden>Вся площадка · просмотр по блокам ↗</a>
+  <a id="openFrame" href="/frame#gaps" target="_blank" rel="noopener" hidden>Каркас · автоматический подбор станций ↗</a>
+  <a id="openReview" href="/review" target="_blank" rel="noopener" hidden>Участок S095 · каркас, плоскости и трубы ↗</a>
+ </div>
+ <div id="fileError" role="alert"></div>
+</div>
+<div id="busy" role="status">Загрузка модели…</div></div>
+<aside>
+<section id="job" hidden>
+ <div class="row"><span id="jobTitle"></span><span id="jobState" class="count"></span></div>
+ <progress id="progress" max="7" value="0"></progress>
+ <div id="jobStatus" role="status"></div>
+ <button id="archive" class="primary wide gap" hidden>Скачать результат · ZIP</button>
+</section>
+<section id="intro" hidden><h2>Построение по точкам</h2>
+<ol><li>Проверка и фильтрация облака</li><li>Общий вид поверхностей</li><li>Поиск труб, конструкций и стенок</li><li>Разметка и проверка модели</li></ol>
+<small>Обработка идёт на этом компьютере. Скачайте результат до закрытия страницы.</small></section>
+<section><h2>Сцена</h2><select id="station" aria-label="Станция"></select>
+<div id="params" hidden><div class="row gap"><span>Радиус</span><select style="width:105px" id="radius" aria-label="Радиус"><option>5</option><option selected>10</option><option>20</option><option>40</option></select><span>м</span></div>
+<label><input type="checkbox" id="group">Соседние станции</label>
+<button id="run" class="primary wide">Построить модель</button></div>
+<div class="gap sub" id="stats"></div>
+<div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
+<section id="blocks" hidden><h2>Блоки площадки</h2><select id="tileSelect" aria-label="Блок площадки"></select>
+<button class="wide gap" id="levelBlock" hidden></button>
+<button class="wide gap" id="pipeBlock" hidden></button>
+<button class="wide gap" id="steelBlock" hidden></button>
+<button class="wide gap" id="sharedBlock" hidden></button>
+<small>Выбор приближает блок и меняет список. Соседние элементы остаются видимыми.</small></section>
+<section id="layerSection"><div class="row"><h2>Слои</h2><button id="frameOnly" hidden>Только каркас</button></div><div id="connections" hidden></div><div id="inspection" class="gap" role="status" hidden></div><button id="backRoute" hidden class="wide gap"></button><div id="layers"></div>
+<div class="row gap"><span>Срез по высоте</span><small id="height"></small></div>
+<input type="range" min="0" max="1000" value="1000" id="slice" aria-label="Срез по высоте">
+<div class="row gap" id="pointSize" hidden><span>Размер точек</span><input type="range" min="1" max="6" value="2" id="density" aria-label="Размер точек" style="width:115px"></div></section>
+<section id="objects" hidden><div class="row"><h2>Кандидаты</h2><small id="total"></small></div>
+<button id="review" hidden class="wide gap"></button><div id="axes" hidden></div><div id="info" hidden></div><div id="items"></div></section>
+<section class="sub" id="help"></section>
+</aside></main>
+<footer><span>Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span></footer>
+<script>
+"use strict";
+const config=/*CONFIG*/null;
+const $=id=>document.getElementById(id);
+const canvas=$('view'), gl=canvas.getContext('webgl2',{antialias:true});
+function error(message){$('busy').hidden=false; $('busy').textContent=message}
+if(!gl){error('Для 3D нужен браузер с WebGL 2. Проверьте аппаратное ускорение.');throw Error('WebGL 2')}
+const vert=`#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 offset;
+layout(location=2) in float light;
+layout(location=3) in float objectId;
+layout(location=4) in vec3 pointColor;
+layout(location=5) in vec4 patchData;
+uniform vec3 focus, rightDir, upDir, eye, color;
+uniform vec2 zoom;
+uniform float pointSize, highlight;
+uniform int mode;
+out vec3 tint;
+out float heightZ;
+out vec2 disk;
+void main(){
+ vec3 p=position+offset;
+ disk=vec2(0.);
+ float shade=1.;
+ if(mode==5||mode==7){
+  disk=mode==7?vec2(0.):position.xy;
+  vec3 n=length(patchData.xyz)<.1?eye:normalize(patchData.xyz);
+  vec3 tangent=normalize(cross(n,abs(n.z)<.94?vec3(0,0,1):vec3(1,0,0)));
+  p=offset+(tangent*disk.x+cross(n,tangent)*disk.y)*patchData.w*.127;
+  shade=.29+.5*abs(dot(n,vec3(-.32,-.51,.79)))+.22*abs(dot(n,eye));
+ }
+ vec3 d=p-focus;
+ gl_Position=vec4(dot(d,rightDir)*zoom.x,dot(d,upDir)*zoom.y,-dot(d,eye)/800.,1.);
+ gl_PointSize=pointSize;
+ heightZ=p.z;
+ float h=clamp((p.z+5.)/32.,0.,1.);
+ tint=(mode==5||mode==7)?color*shade:color*abs(light);
+ if(mode==6) tint=light<0.?vec3(.2,1.,.72):color*light*.68;
+ if(objectId>0. && objectId==highlight) tint=vec3(1.,.97,.45)*abs(light);
+ if(mode==3) tint=vec3(mod(objectId,256.),floor(objectId/256.),0.)/255.;
+ if(mode==1) tint=mix(vec3(.21,.41,.53),vec3(.75,.95,1.),h*.7+.25);
+ if(mode==4) tint=pointColor;
+ if(mode==2) tint=mix(vec3(.20,.42,.55),vec3(.43,.94,.83),sqrt(h))*light;
+}`;
+const frag=`#version 300 es
+precision highp float;
+in vec3 tint;
+in float heightZ;
+in vec2 disk;
+uniform float clipZ;
+out vec4 outColor;
+void main(){if(heightZ>clipZ||dot(disk,disk)>1.)discard;outColor=vec4(tint,1.);}
+`;
+const program=gl.createProgram();
+function shader(kind,src){
+ const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(program,s);
+}
+shader(gl.VERTEX_SHADER,vert);shader(gl.FRAGMENT_SHADER,frag);gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+const loc=name=>gl.getUniformLocation(program,name);
+const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight'].map(k=>[k,loc(k)]));
+const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k);
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const column=(matrix,i)=>matrix.map(row=>row[i]);
+const unit=i=>[0,1,2].map(j=>+(i===j));
+const format=x=>x.toLocaleString('ru-RU');
+const types={vertical:'Крупные вертикали',horizontal:'Крупные горизонтали',context:'Рельеф скана',shell:'Цилиндр. стенка',bend:'Отвод 90°',beam:'Балка',column:'Колонна',pipe:'Труба',wall:'Вертикаль',slab:'Горизонталь',member:'Узкая грань',cloud:'Облако точек',site:'Объёмная сетка',surface:'Поверхность скана'};
+const colors={vertical:[.34,.68,.68],horizontal:[.39,.54,.67],context:[.54,.66,.74],shell:[.745,.894,.341],bend:[1,.34,.54],beam:[.39,.83,.99],column:[.77,.6,1],pipe:[1,.62,.22],wall:[.28,.75,.7],slab:[.38,.56,.73],member:[.84,.89,.97],surface:[.61,.71,.79]};
+function unpack(str,Type=Float32Array){
+ const binary=atob(str),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return new Type(bytes.buffer);
+}
+let detailView=false,classView=false,alignmentView='';
+let data,points,voxels,focus,span,zmin,zmax,clipZ,selected,angle=.61,pitch=.55,drawables=[],hidden=new Set(),layers={};
+function mesh(type,vertices,{instances,patches,indices,ids,ranges,rgb,variant=''}={}){
+ const vao=gl.createVertexArray(),buffers=[];
+ gl.bindVertexArray(vao);
+ function upload(arr,target=gl.ARRAY_BUFFER){
+  const buf=gl.createBuffer();buffers.push(buf);gl.bindBuffer(target,buf);
+  gl.bufferData(target,arr,gl.STATIC_DRAW);
+ }
+ const cloud=type==='cloud';
+ upload(vertices);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,cloud?12:16,0);
+ if(!cloud){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,16,12)}
+ if(instances){
+  upload(instances);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,12,0);
+  gl.vertexAttribDivisor(1,1);
+ }
+ if(patches){
+  upload(patches);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,4,gl.BYTE,true,4,0);
+  gl.vertexAttribDivisor(5,1);
+ }
+ if(rgb){
+  upload(rgb);gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,3,gl.UNSIGNED_BYTE,true,3,0);
+ }
+ if(ids){
+  upload(ids);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.FLOAT,false,4,0);
+ }
+ if(indices)upload(indices,gl.ELEMENT_ARRAY_BUFFER);
+ drawables.push({type,variant,vao,buffers,ranges,indices:indices?.length,count:vertices.length/(cloud?3:4),instances:instances?instances.length/3:1});
+}
+function surfaceMesh(surface){
+ const packed=unpack(surface.vertices,Uint16Array),vertices=new Float32Array(packed.length);
+ for(let i=0;i<vertices.length;i+=4){
+  for(let k=0;k<3;k++)vertices[i+k]=surface.origin[k]+packed[i+k]*surface.scale[k];
+  vertices[i+3]=packed[i+3]/65535;
+ }
+ mesh('surface',vertices,{indices:unpack(surface.indices,Uint32Array)});
+}
+function iSection(o){
+ // Thickness is symbolic. The two measured planes define the flange spacing.
+ const [width,depth,length]=o.size, t=.01;
+ const vertices=new Float32Array(108*4);
+ vertices.set(box(o.center,o.basis,[t,depth-t,length]));
+ for(const sign of [-1,1]){
+  const center=add(o.center,mul(column(o.basis,1),sign*depth/2));
+  vertices.set(box(center,o.basis,[width,t,length]),(sign<0?36:72)*4);
+ }
+ return vertices;
+}
+function bend(o){
+ const out=[],a=o.startDir,b=o.endDir;
+ const normal=a.map((_,i)=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3]);
+ function vertex(i,j){
+  const t=i*Math.PI/48,u=j*Math.PI/16;
+  const r=add(mul(a,Math.cos(t)),mul(b,Math.sin(t)));
+  const n=add(mul(r,Math.cos(u)),mul(normal,Math.sin(u)));
+  const p=add(add(o.bendOrigin,mul(r,o.bendRadius)),mul(n,o.radius));
+  return [...p,.76+.28*dot(n,[.4,-.45,.75])];
+ }
+ for(let i=0;i<24;i++)for(let j=0;j<32;j++){
+  const p=vertex(i,j),q=vertex(i+1,j),r=vertex(i,j+1),s=vertex(i+1,j+1);
+  out.push(...p,...q,...r,...r,...q,...s);
+ }
+ return new Float32Array(out);
+}
+function layerOf(o){
+ return o.footprint?.broad?(o.type==='wall'?'vertical':'horizontal'):o.type;
+}
+function planeMesh(o){
+ const {axis,shape,initialRects,addedRects}=o.footprint,
+       rects=initialRects?initialRects.concat(addedRects):o.footprint.rects,i=(axis+1)%3,j=(axis+2)%3;
+ const u=mul(column(o.basis,i),o.size[i]),v=mul(column(o.basis,j),o.size[j]);
+ const out=new Float32Array(rects.length*24);
+ let offset=0;
+ for(const [a,b,c,d] of rects){
+  for(const [x,y] of [[a,b],[c,b],[c,d],[a,b],[c,d],[a,d]]){
+   const p=add(add(o.center,mul(u,x/shape[0]-.5)),mul(v,y/shape[1]-.5));
+   out.set(p,offset);out[offset+3]=[.78,.93,1][axis]*(initialRects&&offset>=initialRects.length*24?-1:1);offset+=4;
+  }
+ }
+ return out;
+}
+function gapGuides(g){
+ // Display guides across empty intervals only. These have no object ID.
+ const vertices=[],length=g.size[2],axis=column(g.basis,2);
+ const pieces=g.pieces.map(id=>data.objects.find(o=>o.id===id)).filter(Boolean);
+ const edges=[-length/2];
+ for(const p of pieces){
+  const z=dot(add(p.center,mul(g.center,-1)),axis);
+  edges.push(z-p.length/2,z+p.length/2);
+ }
+ edges.push(length/2);
+ for(let j=0;j<edges.length;j+=2){
+  const left=edges[j],width=edges[j+1]-left;
+  if(width<.025)continue;
+  const n=Math.max(1,Math.ceil(width/.13)),step=width/n;
+  for(let i=0;i<n;i++){
+   const center=add(g.center,mul(axis,left+(i+.5)*step));
+   vertices.push(...box(center,g.basis,[.027,.027,step*.60]));
+  }
+ }
+ if(vertices.length)mesh('guide',new Float32Array(vertices),{variant:g});
+}
+function contextLabel(context){
+ return context?.selected?.join(', ')||context?.station||'';
+}
+function stationTable(area,g){
+ if(!g.stationTrials)return;
+ const box=document.createElement('div');box.id='stationTrials';
+ const title=document.createElement('b');
+ title.textContent='Автоподбор · '+(g.contextStation?'выбрана '+g.contextStation:'без добавлений');
+ box.append(title);area.append(box);
+ if(!g.stationTrials.length){
+  const note=document.createElement('small');note.textContent='Нет подходящих ракурсов в пределах поиска.';
+  box.append(note);return;
+ }
+ const table=document.createElement('table');
+ const header=table.insertRow();
+ for(const h of ['Станция','До центра','Точек','Итог']){
+  const cell=document.createElement('th');cell.textContent=h;header.append(cell);
+ }
+ const reasons={empty:'Нет точек',loss:'Потеря участка',no_gain:'Прирост < 5 см',eligible:'Другой ракурс'};
+ for(const t of g.stationTrials){
+  const row=table.insertRow();row.classList.toggle('winner',t.reason==='selected');
+  const label=t.reason==='selected'?'+'+Math.round(1000*t.gain)+' мм':reasons[t.reason];
+  for(const v of [t.station,t.distance.toFixed(1)+' м',format(t.points),label])row.insertCell().textContent=v;
+  row.title='Срезов с точками на трёх гранях · '+t.joint+' / '+g.count;
+ }
+ box.append(table);
+}
+function openSteelGap(g){
+ detail([...g.ids,...g.pieces],g.center,column(g.basis,2),g.size[2]+.64,null,null,g);
+}
+function gapCaption(g){
+ const area=$('inspection');
+ const delta=g.pieces.reduce((v,id)=>v+data.objects.find(o=>o.id===id).length,0);
+ const source=g.contextStation||contextLabel(data.run?.steelRefinement?.context);
+ area.textContent=(g.kind==='column'?'Колонны':'Балки')+' #'+g.ids.join(' и #')+' · '+Math.round(g.size[2]*1000)+' мм между торцами. '+
+  (delta?'По точкам добавлено '+Math.round(delta*1000)+' мм. ':'Вставок нет. ')+
+  'Жёлтый пунктир обозначает неподтверждённые промежутки. В IFC он не входит.';
+ function chart(title,counts){
+  const header=document.createElement('div');header.style.marginTop='9px';header.textContent=title;area.append(header);
+  for(const [k,row] of counts.entries()){
+   const line=document.createElement('div');line.style.cssText='display:flex;align-items:center;gap:2px;margin:4px 0';
+   const label=document.createElement('small');label.style.width='66px';label.textContent=['Стенка','Полка 1','Полка 2'][k];line.append(label);
+   for(const count of row){
+    const cell=document.createElement('i');cell.style.cssText='height:11px;flex:1;background:'+(count>=3?'#5cdbc0':count?'#9b8c64':'#112130');
+    cell.title='Точек в пределах 14 мм · '+count;line.append(cell);
+   }
+   area.append(line);
+  }
+ }
+ if(g.stationTrials){
+  const byId=new Map(data.objects.map(o=>[o.id,o]));
+  const gaps=data.frameGaps.filter(x=>x.ids.every(id=>!route.hidden.has(id)&&route.layers[byId.get(id).type]))
+    .sort((a,b)=>b.size[2]-a.size[2]);
+  const index=gaps.indexOf(g);
+  if(gaps.length>1&&index>=0){
+   const bar=document.createElement('div');bar.className='row gap';bar.id='gapNav';
+   for(const step of [-1,1]){
+    const button=document.createElement('button');button.textContent=step<0?'← Назад':'Далее →';
+    button.onclick=()=>{
+     const next=gaps[(index+step+gaps.length)%gaps.length];
+     $('backRoute').click();
+     openSteelGap(next);
+    };
+    bar.append(button);
+    if(step<0)bar.append('Зазор '+(index+1)+' / '+gaps.length);
+   }
+   area.prepend(bar);
+  }
+ }
+ stationTable(area,g);
+ chart('Основная выборка',g.hits);
+ if(g.contextHits)chart('Дополнительная станция '+source,g.contextHits);
+ const note=document.createElement('small');
+ note.textContent='От #'+g.ids[0]+' к #'+g.ids[1]+'. Бирюзовый блок — от трёх точек на грани, бежевый — одна или две. Для построения также проверяются разброс и непрерывность измерений.';
+ area.append(note);
+}
+function objectMesh(type,infill=false){
+ const objects=data.objects.filter(o=>layerOf(o)===type&&(o.method==='steel-gap')===infill);
+ const size=o=>o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:type==='pipe'?384:o.profile==='I'?108:36;
+ const total=objects.reduce((n,o)=>n+size(o),0);
+ if(!total)return;
+ const vertices=new Float32Array(total*4),ids=new Float32Array(total);
+ const ranges=[];
+ let start=0;
+ for(const o of objects){
+  const shape=o.footprint?planeMesh(o):type==='shell'?shellMesh(o):type==='bend'?bend(o):type==='pipe'?pipe(o):o.profile==='I'?iSection(o):box(o.center,o.basis||data.basis,o.size.map(v=>v||.018));
+  const end=start+size(o);
+  vertices.set(shape,start*4);ids.fill(o.id,start,end);
+  ranges.push({start,end,id:o.id});start=end;
+ }
+ mesh(type,vertices,{ids,ranges,variant:infill?'infill':''});
+}
+function box(center,basis,size){
+ const out=[],axes=size.map((v,i)=>mul(column(basis,i),v*.5));
+ for(let k=0;k<3;k++){
+  const a=axes[(k+1)%3],b=axes[(k+2)%3];
+  for(const sign of [-1,1]){
+   const c=add(center,mul(axes[k],sign));
+   const light=[.68,.83,1][k]*(sign>0?1:.85);
+   for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+    out.push(...add(add(c,mul(a,x)),mul(b,y)),light);
+   }
+  }
+ }
+ return new Float32Array(out);
+}
+function shellRadial(o,t){
+ const a=o.startDir,b=o.axis.map((_,i)=>o.axis[(i+1)%3]*a[(i+2)%3]-o.axis[(i+2)%3]*a[(i+1)%3]);
+ return add(mul(a,Math.cos(t)),mul(b,Math.sin(t)));
+}
+function shellMesh(o){
+ const out=[];
+ function vertex(i,side){
+  const n=shellRadial(o,o.sweep*i/192);
+  const p=add(add(o.center,mul(n,o.radius)),mul(o.axis,side*o.length/2));
+  return [...p,.76+.31*dot(n,[.6,-.38,.68])];
+ }
+ for(let i=0;i<192;i++){
+  const p=vertex(i,-1),q=vertex(i,1),r=vertex(i+1,-1),s=vertex(i+1,1);
+  out.push(...p,...q,...r,...r,...q,...s);
+ }
+ return new Float32Array(out);
+}
+function shellEvidence(o){
+ const note=document.createElement('div'),grid=document.createElement('div');
+ note.className='gap';grid.id='shellGrid';
+ const sweep=o.sweep*180/Math.PI;
+ let hits=0;
+ for(let row=o.grid.length-1;row>=0;row--){
+  o.grid[row].forEach((n,j)=>{
+   const cell=document.createElement('i');
+   if(n>=2){cell.style.background=n>=10?'#bee457':'#668744';hits++}
+   cell.title=(row*o.length/10).toFixed(2)+' м от низа · '+(sweep*j/24).toFixed(1)+'° от начала дуги · '+n+' точек';
+   grid.append(cell);
+  });
+ }
+ note.textContent='Покрытие дуги · '+hits+' из 240 ячеек';
+ const info=document.createElement('small');
+ info.textContent='По горизонтали — угол, по вертикали — высота. Зелёный от 2 точек, яркий от 10. Разница радиусов верхней и нижней половин '+(o.halfRadiusDelta*1000).toFixed(1)+' мм.';
+ note.append(grid,info);$('info').append(note);
+}
+function pipe(o){
+ const out=[],axis=o.axis;
+ const cross=(a,b)=>a.map((_,i)=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3]);
+ const perpendicular=cross(axis,unit(Math.abs(axis[2])<.9?2:0));
+ const a=mul(perpendicular,1/Math.hypot(...perpendicular)),b=cross(axis,a);
+ const ends=[-1,1].map(s=>add(o.center,mul(axis,s*o.length/2)));
+ const radial=t=>add(mul(a,Math.cos(t)),mul(b,Math.sin(t)));
+ for(let i=0;i<32;i++){
+  const t=i*Math.PI/16,n=radial(t),m=radial(t+Math.PI/16);
+  const light=.76+.28*dot(n,[.4,-.45,.75]);
+  const [p,q]=ends.map(c=>add(c,mul(n,o.radius)));
+  const [r,s]=ends.map(c=>add(c,mul(m,o.radius)));
+  for(const v of [p,q,r,r,q,s])out.push(...v,light);
+  for(const v of [p,r,ends[0],q,s,ends[1]])out.push(...v,.62);
+ }
+ return new Float32Array(out);
+}
+function camera(){
+ const eye=[Math.cos(angle)*Math.cos(pitch),Math.sin(angle)*Math.cos(pitch),Math.sin(pitch)];
+ return {eye,rightDir:[-Math.sin(angle),Math.cos(angle),0],upDir:[-Math.cos(angle)*Math.sin(pitch),-Math.sin(angle)*Math.sin(pitch),Math.cos(pitch)]};
+}
+function draw(pick=false){
+ if(!data)return;
+ const dpr=Math.min(devicePixelRatio,2);
+ const w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ for(const [k,v] of Object.entries(camera()))gl.uniform3fv(U[k],v);
+ gl.uniform3fv(U.focus,focus);gl.uniform2f(U.zoom,2*h/w/span,2/span);
+ gl.uniform1f(U.clipZ,clipZ);gl.uniform1f(U.pointSize,(route?.detail?5:Number($('density').value))*dpr);
+ gl.uniform1f(U.highlight,selected||0);
+ for(const obj of drawables){
+  if(obj.type==='cloud'&&obj.variant!==(route?.detail?'detail':alignmentView))continue;
+  if(!layers[obj.type]||(pick&&!obj.ranges))continue;
+  if(obj.type==='guide'&&(!layers[obj.variant.kind]||obj.variant.ids.some(id=>hidden.has(id))))continue;
+  gl.bindVertexArray(obj.vao);
+  const cloud=obj.type==='cloud';
+  gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?(classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
+  gl.uniform3fv(U.color,obj.variant==='infill'?[.29,1,.75]:obj.type==='guide'?[1,.77,.26]:colors[obj.type]||[1,1,1]);
+  if(obj.type==='context'){
+   gl.depthRange(.00007,1);
+   if(data.tiling&&span>45){
+    // At site scale most oriented patches are subpixel. One vertex per sample.
+    gl.uniform1i(U.mode,7);
+    gl.uniform1f(U.pointSize,1.15*dpr);
+    gl.drawArraysInstanced(gl.POINTS,0,1,obj.instances);
+    gl.uniform1f(U.pointSize,Number($('density').value)*dpr);
+   }else gl.drawArraysInstanced(gl.TRIANGLES,0,obj.count,obj.instances);
+   gl.depthRange(0,1);
+   continue;
+  }
+  if(obj.indices){
+   // Give measured primitives precedence over the co-located scan surface.
+   gl.depthRange(data.name==='site' ? .002 : .000055,1);
+   gl.drawElements(gl.TRIANGLES,obj.indices,gl.UNSIGNED_INT,0);
+   gl.depthRange(0,1);
+   continue;
+  }
+  let first=0;
+  if(hidden.size&&obj.ranges){
+   for(const range of obj.ranges){
+    if(!hidden.has(range.id))continue;
+    if(range.start>first)gl.drawArrays(gl.TRIANGLES,first,range.start-first);
+    first=range.end;
+   }
+  }
+  if(first<obj.count)gl.drawArraysInstanced(cloud?gl.POINTS:gl.TRIANGLES,first,obj.count-first,obj.instances);
+ }
+ const raw=span*75/canvas.clientHeight,step=10**Math.floor(Math.log10(raw));
+ const width=step*(raw/step>=5?5:raw/step>=2?2:1);
+ $('ruler').style.width=width*canvas.clientHeight/span+'px';
+ $('units').textContent=width>=1?width+' м':Math.round(width*100)+' см';
+}
+function fit(){
+ const min=[Infinity,Infinity,Infinity],max=mul(min,-1);
+ const {rightDir,upDir,eye}=camera();
+ let near=Infinity,far=-Infinity;
+ for(let i=0;i<points.length;i+=3){
+  const p=points.subarray(i,i+3);
+  const uv=[dot(rightDir,p),dot(upDir,p),p[2]];
+  const depth=dot(eye,p);
+  near=Math.min(near,depth);far=Math.max(far,depth);
+  for(let k=0;k<3;k++){min[k]=Math.min(min[k],uv[k]);max[k]=Math.max(max[k],uv[k])}
+ }
+ focus=add(mul(rightDir,(max[0]+min[0])/2),mul(upDir,(max[1]+min[1])/2));
+ focus=add(focus,mul(eye,(near+far)/2));
+ span=1.09*Math.max(.5,max[1]-min[1],(max[0]-min[0])*canvas.clientHeight/canvas.clientWidth);
+ zmin=min[2]-1;zmax=max[2]+1;cut();
+}
+function cut(){
+ clipZ=zmin+(zmax-zmin)*$('slice').value/1000;
+ $('height').textContent=$('slice').value==='1000'?'Без среза':(clipZ+data.origin[2]).toFixed(2)+' м';
+ draw();
+}
+function steelEvidence(o){
+ const audit=config.steelAudit, row=audit?.members.find(r=>r.id===o.id);
+ if(row){
+  const check=document.createElement('div');
+  check.id='steelAudit';
+  check.style.cssText='margin-top:8px;color:'+(row.jointSlices<5?'#ffc073':'#79dccb');
+  check.textContent='Другие станции ('+audit.stations.length+') · все три грани в '+row.jointSlices+' из 8 срезов. '+
+   (row.slicesPerFace[0]===0?'Стенка не подтверждена. Проверьте сечение.':'По граням · '+row.slicesPerFace.join(' / ')+'.');
+  $('info').append(check);
+ }
+ const dense=o.steelCheck;
+ if(dense){
+  const summary=document.createElement('div');
+  summary.id='steelValidation';
+  summary.style.color=dense.passed?'#79dccb':'#ffc073';
+  summary.textContent='Проверка по отложенным точкам · '+dense.stations.join(', ')+
+   ' · все три грани в '+dense.common+' из 8 срезов. Стенка и полки · '+dense.slices.join(' / ')+
+   '. В допуске '+format(dense.points)+' точек'+(dense.median!=null?' · медиана '+(1000*dense.median).toFixed(1)+' мм':'')+'.';
+  $('info').append(summary);
+  if(o.peerIds?.length){
+   const peers=document.createElement('small');
+   peers.textContent='Похожие сечения на оси · #'+o.peerIds.join(', #')+'. Связь между участками требует проверки.';
+   $('info').append(peers);
+  }
+  if(data.patches){
+   const contextButton=document.createElement('button');
+   contextButton.className='wide gap';contextButton.id='steelContext';
+   contextButton.textContent=layers.context?'Убрать фон скана':'Сравнить со сканом';
+   contextButton.onclick=()=>{
+    layers.context=!layers.context;
+    $('layers').querySelector('.dot.context').parentElement.querySelector('input').checked=layers.context;
+    contextButton.textContent=layers.context?'Убрать фон скана':'Сравнить со сканом';
+    draw();
+   };
+   $('info').append(contextButton);
+  }
+ }
+ const [width,depth,length]=o.size;
+ const c=document.createElement('canvas'),ctx=c.getContext('2d');
+ c.id='sectionPlot';c.width=516;c.height=296;
+ c.style.cssText='height:auto;margin:8px 0;cursor:default;touch-action:auto';
+ c.setAttribute('aria-label','Поперечное сечение двутавра и проекция точек');
+ ctx.fillStyle='#0c1923';ctx.fillRect(0,0,c.width,c.height);
+ ctx.translate(258,148);
+ const scale=Math.min(428/width,226/depth);
+ ctx.scale(scale,-scale);
+ const axes=[0,1,2].map(k=>column(o.basis,k));
+ const [u,v,w]=axes;
+ let count=0;
+ ctx.fillStyle='#60e5cc';
+ if(dense){
+  for(const [x,y] of dense.plotMM)ctx.fillRect(x/1000-2/scale,y/1000-2/scale,4/scale,4/scale);
+  count=dense.plotMM.length;
+ }else for(let i=0;i<points.length;i+=3){
+  const a=points[i]-o.center[0],b=points[i+1]-o.center[1],d=points[i+2]-o.center[2];
+  if(Math.abs(w[0]*a+w[1]*b+w[2]*d)>length/2)continue;
+  const x=u[0]*a+u[1]*b+u[2]*d,y=v[0]*a+v[1]*b+v[2]*d;
+  if(Math.abs(x)>width/2+.03||Math.abs(y)>depth/2+.03)continue;
+  ctx.fillRect(x-2/scale,y-2/scale,4/scale,4/scale);count++;
+ }
+ ctx.strokeStyle='#ffcb70';ctx.lineWidth=2/scale;ctx.setLineDash([9/scale,5/scale]);
+ ctx.beginPath();ctx.moveTo(0,-depth/2);ctx.lineTo(0,depth/2);
+ for(const side of [-1,1]){
+  ctx.moveTo(-width/2,side*depth/2);ctx.lineTo(width/2,side*depth/2);
+ }
+ ctx.stroke();
+ const desc=document.createElement('small');
+ desc.textContent='Бирюзовым показана проекция '+(dense?'отложенных точек':'точек из окна просмотра')+' вдоль профиля ('+format(count)+'). Пунктиром показано сечение модели.';
+ $('info').append(c,desc);
+}
+function inCurrentBlock(o){
+ return !data.tiling||!$('tileSelect').value||o.ownerBlock===$('tileSelect').value;
+}
+function focusSteel(){
+ const frame=data.objects.filter(o=>o.profile==='I'&&!hidden.has(o.id)&&inCurrentBlock(o));
+ if(!frame.length)return;
+ const longest=frame.filter(o=>o.type==='beam').sort((a,b)=>b.length-a.length)[0];
+ if(longest)angle=Math.atan2(longest.axis[1],longest.axis[0])-Math.PI/2+.34;
+ pitch=.23;
+ const {rightDir,upDir,eye}=camera(),axes=[rightDir,upDir,eye];
+ const low=[Infinity,Infinity,Infinity],high=low.map(v=>-v);
+ for(const o of frame){
+  axes.forEach((dir,k)=>{
+   const mid=dot(dir,o.center),r=o.size.reduce((s,n,i)=>s+n*.5*Math.abs(dot(dir,column(o.basis,i))),0);
+   low[k]=Math.min(low[k],mid-r);high[k]=Math.max(high[k],mid+r);
+  });
+ }
+ focus=axes.reduce((p,d,k)=>add(p,mul(d,(low[k]+high[k])/2)),[0,0,0]);
+ span=1.14*Math.max(.5,high[1]-low[1],(high[0]-low[0])*canvas.clientHeight/canvas.clientWidth);
+ $('slice').value=1000;cut();
+}
+function axisOverview(){
+ const panel=$('axes');
+ panel.replaceChildren();
+ const columns=data.objects.filter(o=>o.columnGroup&&layers.column&&!hidden.has(o.id)&&inCurrentBlock(o));
+ panel.hidden=!columns.length;
+ if(!columns.length)return;
+ const low=o=>o.center[2]-o.length/2,high=o=>o.center[2]+o.length/2;
+ const bottom=Math.min(...columns.map(low)),top=Math.max(...columns.map(high));
+ for(const key of new Set(columns.map(o=>o.columnGroup))){
+  const parts=columns.filter(o=>o.columnGroup===key).sort((a,b)=>low(a)-low(b));
+  const start=low(parts[0]),end=Math.max(...parts.map(high));
+  let last=start,gaps=0;
+  for(const part of parts){gaps+=Math.max(0,low(part)-last);last=Math.max(last,high(part))}
+  const btn=document.createElement('button');
+  btn.title='Приблизить ось '+key;
+  btn.innerHTML='<span class="row"><b>'+key+' · '+(end-start-gaps).toFixed(2)+' м</b><small>Пробелы '+gaps.toFixed(2)+' м</small></span>'+
+   '<span class="track">'+parts.map(o=>'<i class="'+o.method+'" style="left:'+100*(low(o)-bottom)/(top-bottom)+'%;width:'+100*o.length/(top-bottom)+'%"></i>').join('')+'</span>';
+  btn.onclick=()=>{
+   focus=[...parts[0].center];focus[2]=(start+end)/2;
+   span=(end-start)*1.18;pitch=.12;
+   $('slice').value=1000;cut();select(parts[0].id);
+  };
+  panel.append(btn);
+ }
+ const note=document.createElement('small');
+ note.textContent='Слева направо — снизу вверх. Сиреневым показаны исходные участки, бирюзовым — найденные по оси.';
+ panel.append(note);
+}
+let route=null;
+function connections(){
+ const panel=$('connections');
+ panel.replaceChildren();
+ const visible=o=>layers[layerOf(o)]&&!hidden.has(o.id);
+ const gaps=data.objects.flatMap(o=>o.gapReviews||[]).filter(g=>g.pipeIds.every(id=>data.objects.some(o=>o.id===id&&visible(o))));
+ const steel=data.objects.filter(o=>o.endCheck&&visible(o));
+ const intervals=(data.frameGaps||[]).filter(g=>g.ids.every(id=>steel.some(o=>o.id===id))).sort((a,b)=>b.size[2]-a.size[2]);
+ const contacts=steel.flatMap(c=>(c.beamContacts||[]).filter(h=>steel.some(o=>o.id===h.id)).map(h=>[c.id,h.id,h.gap]));
+ const added=steel.reduce((sum,o)=>sum+o.endCheck.added[0]+o.endCheck.added[1],0);
+ panel.hidden=!!route||!(gaps.length||contacts.length||added||intervals.length);
+ if(panel.hidden)return;
+ if(added){
+  const summary=document.createElement('small');
+  summary.textContent='Уточнение каркаса по точкам · +'+added.toFixed(2)+' м';
+  panel.append(summary);
+ }
+ function control(title,items,action){
+  const key=title;
+  if(!(key in reviewCursor))reviewCursor[key]=0;
+  if(!items.length)return;
+  const btn=document.createElement('button');
+  btn.className='wide gap';btn.textContent=title+' · '+items.length;
+  btn.onclick=()=>action(items[reviewCursor[key]++%items.length]);panel.append(btn);
+ }
+ if(intervals.length){
+  const note=document.createElement('div'),r=data.run?.steelRefinement;
+  note.style.cssText='font-size:12px;color:#ffd378;margin-top:6px';
+  note.textContent=(layers.guide?'Пунктир · пробелы вне IFC. ':'')+(r?.recoveredLength?'Бирюзовым показаны новые участки · +'+r.recoveredLength.toFixed(2)+' м'+(contextLabel(r.context)?' с '+contextLabel(r.context):''):'');
+  panel.append(note);
+ }
+ control('Проверить разрывы каркаса',intervals,openSteelGap);
+ control('Проверить разрывы труб',gaps,g=>detail(g.pipeIds,g.center,g.axis,g.length+g.radius*4,g));
+ control('Опирание балок · проверить',contacts,([cid,bid,gap])=>{
+  const c=data.objects.find(o=>o.id===cid);
+  detail([cid,bid],add(c.center,mul(c.axis,c.length/2)),c.axis,1.35,null,gap);
+ });
+}
+let reviewCursor={};
+function pipeCases(){
+ return data.objects.flatMap(o=>[o,...(o.gapReviews||[])]).filter(g=>g.pipeCheck)
+  .sort((a,b)=>Number(!!b.id)-Number(!!a.id)||a.pipeIds[0]-b.pipeIds[0]);
+}
+function openPipe(g){
+ if(route)$('backRoute').click();
+ detail(g.pipeIds,g.center,g.axis,g.length+g.radius*3.2,g);
+}
+function jointLevels(){
+ return pipeCases().filter(g=>g.pipeCheck.surfaceIds?.length);
+}
+function openLevels(g){
+ if(route)$('backRoute').click();
+ detail([...g.pipeIds,...g.pipeCheck.surfaceIds],g.center,g.axis,3.8,g,null,null,true);
+}
+function levelEvidence(g){
+ const c=g.pipeCheck,panel=$('inspection'),joints=jointLevels();
+ panel.replaceChildren();
+ const text=(message,color='#d1e1ea')=>{
+  const p=document.createElement('div');p.style.cssText='margin-top:7px;color:'+color;
+  p.textContent=message;panel.append(p);
+ };
+ const button=(id,label,action)=>{
+  const b=document.createElement('button');b.className='wide gap';b.id=id;
+  b.textContent=label;b.onclick=()=>action(b);panel.append(b);
+ };
+ const index=joints.indexOf(g);
+ text('Узел '+(index+1)+' из '+joints.length+' · трубы #'+g.pipeIds.join(' и #'),'#71eed5');
+ for(const id of c.surfaceIds){
+  const o=data.objects.find(p=>p.id===id);
+  text('#'+id+' · Z '+(data.origin[2]+o.center[2]).toFixed(3)+' м · '+o.area.toFixed(2)+' м²','#8ddcff');
+  text(o.stationsSeen.join(', ')+' · '+o.sharedCells+' ячеек видны с нескольких станций');
+ }
+ text('Синим показаны измеренные горизонтальные участки. Толщина и назначение неизвестны. Разрыв трубы сохранён.');
+ button('levelPoints','Скрыть точки',b=>{
+  layers.cloud=!layers.cloud;b.textContent=layers.cloud?'Скрыть точки':'Показать точки';draw();
+ });
+ button('levelPanels','Скрыть поверхности',b=>{
+  layers.horizontal=!layers.horizontal;b.textContent=layers.horizontal?'Скрыть поверхности':'Показать поверхности';
+  list();select(null);
+ });
+ button('levelPipe','Осмотреть разрыв',()=>openPipe(g));
+ if(joints.length>1)button('levelNext','Следующий узел →',()=>openLevels(joints[(index+1)%joints.length]));
+}
+function pipeEvidence(g){
+ const c=g.pipeCheck,panel=$('inspection'),cases=pipeCases();
+ panel.replaceChildren();
+ const picker=document.createElement('select');
+ picker.id='pipeCase';picker.setAttribute('aria-label','Проверяемый стык');
+ cases.forEach((v,i)=>picker.add(new Option((v.id?'Вставка #'+v.id:'Разрыв')+' · #'+v.pipeIds.join(' ↔ #'),i)));
+ picker.selectedIndex=cases.indexOf(g);
+ picker.onchange=()=>openPipe(cases[picker.selectedIndex]);
+ panel.append(picker);
+ const row=(text,color='#c4d6e5')=>{
+  const item=document.createElement('div');item.style.cssText='margin-top:7px;color:'+color;
+  item.textContent=text;panel.append(item);
+ };
+ row(c.message+' · '+Math.round(g.length*1000)+' мм',g.id?'#71eed5':'#ffd083');
+ if(c.band)row('Возможный наружный пояс · Ø '+Math.round(c.band.radius*2000)+' мм. Тип детали не установлен.');
+ else if(c.reason==='obstacle')row('Кольцевое утолщение не подтверждено.');
+ if(c.surfaceIds?.length){
+  const levels=document.createElement('button');
+  levels.className='wide gap';levels.id='jointLevels';levels.textContent='Горизонтальные участки · '+c.surfaceIds.length;
+  levels.onclick=()=>openLevels(g);panel.append(levels);
+ }
+ if(c.witnesses.length)row('Подтверждение · '+c.witnesses.map(n=>n==='input'?'входной файл':n).join(', '));
+ row('В допуске · '+format(c.support)+' точек. В обзоре · '+format(c.overviewSupport)+'.');
+ row('Макс. пробел вдоль оси · '+(c.maxSpacing*1000).toFixed(1)+' мм'+
+     (c.residual==null?'':' · медиана отклонения '+(c.residual*1000).toFixed(1)+' мм'));
+ row('Охват по участкам · '+c.sectors.join(' / ')+' из 16 секторов');
+ row('Бирюзовым показаны точки в допуске к трубе. На экране выборка из '+format(c.pointsMM.length)+' точек.');
+ if(g.id){
+  const btn=document.createElement('button');
+  btn.className='wide gap';btn.id='pipeInsert';btn.textContent='Показать вставку';
+  btn.onclick=()=>{
+   if(hidden.has(g.id)){hidden.delete(g.id);btn.textContent='Скрыть вставку'}
+   else{hidden.add(g.id);btn.textContent='Показать вставку'}
+   list();select(hidden.has(g.id)?null:g.id);
+  };
+  panel.append(btn);
+  const path=document.createElement('button');
+  path.className='wide gap';path.id='pipeRoute';path.textContent='Вся трасса';
+  path.onclick=()=>{$('backRoute').click();inspectRoute(g)};
+  panel.append(path);
+ }
+ const next=document.createElement('button');
+ next.className='wide gap';next.id='pipeNext';next.textContent='Следующий стык · '+(picker.selectedIndex+1)+' / '+cases.length+' →';
+ next.onclick=()=>openPipe(cases[(picker.selectedIndex+1)%cases.length]);
+ panel.append(next);
+}
+function detail(ids,center,axis,width,gap,clearance,frameGap=null,levels=false){
+ route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value,detail:true};
+ hidden=new Set(data.objects.filter(p=>!ids.includes(p.id)).map(p=>p.id));
+ const extent=levels?2:frameGap?Math.hypot(...frameGap.size.slice(0,2))*.5+.06:gap?gap.radius+.13:width*.46;
+ const coords=[],rgb=[];
+ const dense=levels?gap.pipeCheck.surroundingsMM:gap?.pipeCheck?.pointsMM;
+ const source=dense?new Float32Array(dense.flatMap(p=>add(center,mul(p,.001)))):points;
+ for(let i=0;i<source.length;i+=3){
+  const p=source.subarray(i,i+3);
+  const x=p[0]-center[0],y=p[1]-center[1],z=p[2]-center[2];
+  const along=x*axis[0]+y*axis[1]+z*axis[2];
+  const radial=Math.sqrt(Math.max(0,x*x+y*y+z*z-along*along));
+  if(Math.abs(along)>width*.5||radial>extent)continue;
+  coords.push(...p);
+  const near=!levels&&gap&&Math.abs(along)<gap.length/2-.002&&Math.abs(radial-gap.radius)<=Math.min(.012,.12*gap.radius);
+  rgb.push(...(near?[95,255,194]:levels?[148,169,186]:[182,207,232]));
+ }
+ mesh('cloud',new Float32Array(coords),{rgb:new Uint8Array(rgb),variant:'detail'});
+ layers={guide:!!frameGap,cloud:true,pipe:!!gap,beam:!gap,column:!gap};
+ focus=[...center];span=width*1.25*Math.max(1,canvas.clientHeight/canvas.clientWidth);
+ angle=Math.abs(axis[2])>.9?.42:Math.atan2(axis[1],axis[0])+Math.PI/2;pitch=.12;
+ $('slice').value=1000;
+ $('backRoute').textContent='Вернуть сцену';
+ $('backRoute').hidden=false;
+ $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;$('save').disabled=true;
+ $('inspection').hidden=false;
+ $('inspection').textContent=gap?
+  'Трубы #'+ids.join(' и #')+' · '+Math.round(gap.length*1000)+' мм. Вставка не построена. Опорных точек '+gap.support+', максимальный шаг '+Math.round(gap.maxSpacing*1000)+' мм. Бирюзовые точки близки к ожидаемой поверхности.':
+  'Колонна #'+ids[0]+' и балка #'+ids[1]+' · расхождение '+Math.round(Math.abs(clearance)*1000)+' мм. Проверить опирание. Тип крепления неизвестен.';
+ if(levels){
+  layers.horizontal=true;
+  angle=.75;pitch=.47;
+  levelEvidence(gap);
+ }else if(gap?.pipeCheck)pipeEvidence(gap);
+ if(frameGap)gapCaption(frameGap);
+ cut();list();select(null);
+ $('inspection').scrollIntoView({block:'nearest'});
+}
+
+function pipeline(id){
+ const ids=new Set([id]);
+ const bends=data.objects.filter(o=>o.type==='bend'||o.method==='scan-link');
+ for(const key of ids){
+  for(const bend of bends){
+   if(bend.id===key||bend.pipeIds.includes(key)){
+    ids.add(bend.id);
+    bend.pipeIds.forEach(num=>ids.add(num));
+   }
+  }
+ }
+ return data.objects.filter(o=>ids.has(o.id));
+}
+function inspectRoute(o){
+ const parts=pipeline(o.id),ids=new Set(parts.map(p=>p.id));
+ route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value};
+ hidden=new Set(data.objects.filter(p=>!ids.has(p.id)).map(p=>p.id));
+ layers={pipe:true,bend:true};
+ const ends=parts.flatMap(p=>p.type==='bend'?[p.center]:[-1,1].map(s=>add(p.center,mul(p.axis,s*p.length/2))));
+ const low=unit(0).map((_,k)=>Math.min(...ends.map(pt=>pt[k])));
+ const high=unit(0).map((_,k)=>Math.max(...ends.map(pt=>pt[k])));
+ focus=mul(add(low,high),.5);
+ span=(Math.hypot(...add(high,mul(low,-1)))+2*o.radius)*1.12*Math.max(1,canvas.clientHeight/canvas.clientWidth);
+ $('slice').value=1000;
+ $('backRoute').textContent='Вернуть сцену · '+parts.length+' эл. · '+parts.reduce((sum,p)=>sum+p.length,0).toFixed(2)+' м';
+ $('backRoute').hidden=false;
+ $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;
+ cut();list();select(o.id);
+}
+$('backRoute').onclick=()=>{
+ if(!route)return;
+ if(route.detail){
+  const extra=drawables.pop();
+  gl.deleteVertexArray(extra.vao);extra.buffers.forEach(b=>gl.deleteBuffer(b));
+  $('inspection').hidden=true;$('save').disabled=false;
+ }
+ ({layers,hidden,focus,span,pitch,angle}=route);
+ $('slice').value=route.slice;route=null;
+ $('backRoute').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;
+ $('pointSize').hidden=!layers.cloud;cut();list();select(null);
+};
+function select(id){
+ selected=id;
+ const o=data.objects.find(x=>x.id===id);
+ $('info').hidden=!o;
+ document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('active',+b.dataset.id===id));
+ if(o){
+  const dims=o.profile==='I'?'Двутавр · '+o.length.toFixed(2)+' м'+
+      '<br>Ширина полки'+(['trace','steel-gap'].includes(o.method)?' по образцу':'')+' ≈ '+Math.round(o.size[0]*1000)+' мм'+
+      '<br>Между плоскостями полок ≈ '+Math.round(o.size[1]*1000)+' мм'+
+      (o.columnGroup?'<br>Ось '+o.columnGroup+' · Z '+(data.origin[2]+o.center[2]-o.length/2).toFixed(2)+' … '+(data.origin[2]+o.center[2]+o.length/2).toFixed(2)+' м':'')+
+      '<br><small>Толщина условная · '+(o.ownerBlock?'профиль из локального поиска':['trace','steel-gap'].includes(o.method)?'образцы #'+o.templateIds.join(', #')+
+       '<br>Стенка и полки видны во всех срезах ('+o.strips+')':(o.method==='repeated-flange'?'видна часть стенки · разброс по глубине '+Math.round(100*o.webSpan)+'%<br>Похожие участки на оси #'+o.peerIds.join(', #')+'<br>Связь через зазор не установлена':o.flangeFaceIds?'полки #'+o.flangeFaceIds.join(' и #'):'грань #'+o.sourceFaceId)+
+       '<br>Стенка и полки видны в '+o.slices.join(', ')+' из 8 участков соответственно')+'</small>':
+      o.type==='bend'?'Трубы #'+o.pipeIds.join(' ↔ #')+'<br>Ø '+Math.round(o.radius*2000)+' мм · R '+Math.round(o.bendRadius*1000)+' мм'+
+       '<br>Длина дуги '+o.length.toFixed(2)+' м<br><small>В средней части · '+o.arcSupport+' точек</small>':
+      o.type==='shell'?'Ø '+(o.radius*2).toFixed(3)+' м · дуга '+(o.sweep*180/Math.PI).toFixed(1)+'°'+
+       '<br>Видимая высота '+o.length.toFixed(3)+' м<br><small>Назначение и толщина неизвестны. В IFC передана открытая поверхность.</small>':
+      o.type==='pipe'?'Ø '+Math.round(o.radius*2000)+' мм · '+o.length.toFixed(2)+' м':
+      o.footprint?o.area.toFixed(2)+' м² · '+Math.round(100*o.footprint.occupied/o.footprint.shape[0]/o.footprint.shape[1])+'% сетки'+
+       '<br>Габариты '+o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м'+
+       (o.footprint.addedCells?'<br>Уточнение +'+o.footprint.addedArea.toFixed(2)+' м² · '+format(o.footprint.extraSupport)+' точек':'')+
+       '<br><small>Толщина неизвестна. '+(o.method==='joint-plane'?'В IFC · открытая поверхность, Z '+(o.center[2]+data.origin[2]).toFixed(3)+' м. Рядом трубы #'+o.nearPipes.join(' и #'):o.footprint.neighbours.length?'В IFC · примыкания '+o.footprint.neighbours.map(n=>'#'+n.id+' (≈'+n.shared.toFixed(1)+' м)').join(', '):'Стыки не подтверждены. В IFC не входит.')+'</small>':
+      o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м';
+  $('info').innerHTML='<b>'+types[o.type]+' #'+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
+    '<div>'+dims+'</div><small>'+format(o.support)+' точек · медиана отклонения '+(o.residual*1000).toFixed(1)+' мм</small>'+
+    '<div class="row"><button id="zoom">Приблизить</button><button id="hide">'+(hidden.has(id)?'Показать':'Скрыть')+'</button></div>';
+  if(!route&&(o.type==='bend'||(o.type==='pipe'&&pipeline(id).length>1))){
+   const button=document.createElement('button');
+   button.className='wide gap';button.id='inspectRoute';button.textContent='Показать трассу';
+   button.onclick=()=>inspectRoute(o);$('info').append(button);
+  }
+  if(o.ownerBlock){
+   const note=document.createElement('div');
+   note.textContent='Блок '+o.ownerBlock+' · в общей выборке '+format(o.sampleHits)+' точек'+
+    (o.sampleMedian!=null?' · медиана '+(1000*o.sampleMedian).toFixed(1)+' мм':'')+
+    (o.blocks?.length?' · обнаружен в '+o.blocks.join(', '):'')+
+    (o.stationsSeen?.length?' · станции '+o.stationsSeen.join(', '):'');
+   $('info').append(note);
+  }
+  if(route)$('hide').hidden=true;
+  if(o.type==='shell')shellEvidence(o);
+  if(o.profile==='I')steelEvidence(o);
+  if(o.pipeCheck&&!route){
+   const evidence=document.createElement('button');
+   evidence.className='wide gap';evidence.textContent='Точки в стыке';
+   evidence.onclick=()=>openPipe(o);$('info').append(evidence);
+  }
+  if(o.endCheck||o.method==='scan-link'){
+   const note=document.createElement('div');
+   note.textContent=o.endCheck?'Добавлено с концов по скану · '+o.endCheck.added.map(d=>Math.round(d*1000)).join(' / ')+' мм':
+     'Подтверждённый по сечениям участок между #'+o.pipeIds.join(' и #')+'. Требует проверки.';
+   $('info').append(note);
+  }
+  if(o.scanCheck){
+   const check=o.scanCheck,summary=document.createElement('div');
+   summary.textContent='Опора на выборку · '+check.supported+' из '+check.bins+' сечений'+
+      (check.longestGap>0?' · пробел до '+check.longestGap.toFixed(2)+' м':'');
+   summary.style.color=check.longestGap>0?'#ffc073':'#79dccb';
+   $('info').append(summary);
+  }
+  $('zoom').onclick=()=>{
+   hidden.delete(id);focus=o.center;
+   span=Math.max(1,o.length||Math.max(...o.size))*1.6;
+   if(o.type==='shell'){
+    const dir=shellRadial(o,o.sweep/2);
+    focus=add(o.center,mul(dir,o.radius*(1+Math.cos(o.sweep/2))/2));
+    angle=Math.atan2(dir[1],dir[0]);pitch=.19;
+    const width=2*o.radius*Math.sin(Math.min(Math.PI,o.sweep)/2);
+    span=1.35*Math.max(o.length+.2*o.radius,width*canvas.clientHeight/canvas.clientWidth);
+   }
+   $('slice').value=1000;cut();list();select(id);
+  };
+  $('hide').onclick=()=>{if(hidden.has(id))hidden.delete(id);else hidden.add(id);list();select(id)};
+ }
+ draw();
+}
+function blockControls(grid){
+ const picker=$('tileSelect'),next=$('sharedBlock');
+ $('blocks').hidden=!grid;
+ picker.replaceChildren();
+ if(!grid)return;
+ const tiles=[...grid.tiles].sort((a,b)=>b.objects-a.objects||b.points-a.points);
+ picker.add(new Option('Вся площадка · '+tiles.length+' блоков',''));
+ for(const t of tiles)picker.add(new Option(t.code+' · объектов '+t.objects+' · точек '+format(t.points),t.code));
+ picker.onchange=()=>{
+  if(route)$('backRoute').click();
+  select(null);list();$('slice').value=1000;
+  const t=tiles.find(t=>t.code===picker.value);
+  if(!t){fit();return}
+  focus=mul(add(t.low,t.high),.5);
+  span=1.2*Math.max(grid.width*1.35,t.high[2]-t.low[2],grid.width*1.4*canvas.clientHeight/canvas.clientWidth);
+  cut();
+ };
+ const levels=$('levelBlock'),joints=jointLevels();
+ levels.hidden=!joints.length;
+ levels.textContent='Уровни у труб · '+joints.length+' →';
+ levels.onclick=()=>openLevels(joints[0]);
+ const pipes=$('pipeBlock');
+ pipes.hidden=!grid.pipeAudit?.checked;
+ if(!pipes.hidden){
+  pipes.textContent='Стыки труб · '+grid.pipeAudit.checked+' →';
+  pipes.onclick=()=>openPipe(pipeCases()[0]);
+ }
+ const bySteel=$('steelBlock');
+ const counts=new Map();
+ for(const o of data.objects)if(o.steelCheck)counts.set(o.ownerBlock,1+(counts.get(o.ownerBlock)||0));
+ const codes=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a));
+ bySteel.hidden=!codes.length;
+ bySteel.textContent='Каркас по блокам · '+codes.length+' →';
+ bySteel.onclick=()=>{
+  const code=codes[(codes.indexOf(picker.value)+1)%codes.length];
+  $('overview').click();
+  picker.value=code;
+  $('frameOnly').click();
+  const obj=data.objects.filter(o=>o.steelCheck&&o.ownerBlock===code)
+   .sort((a,b)=>b.steelCheck.common-a.steelCheck.common||b.steelCheck.points-a.steelCheck.points)[0];
+  select(obj.id);
+  $('info').scrollIntoView({block:'nearest'});
+ };
+ const shared=data.objects.filter(o=>o.blocks?.length>1);
+ next.hidden=!shared.length;
+ next.textContent='Из нескольких блоков · '+shared.length+' →';
+ next.onclick=()=>{
+  const obj=shared[(shared.findIndex(o=>o.id===selected)+1)%shared.length];
+  $('overview').click();picker.value=obj.ownerBlock;
+  select(obj.id);$('zoom').click();
+  $('info').scrollIntoView({block:'nearest'});
+ };
+}
+function list(){
+ connections();axisOverview();
+ const gaps=data.objects.filter(o=>o.scanCheck?.longestGap>0 && layers[layerOf(o)]&&!hidden.has(o.id));
+ const review=$('review');
+ review.hidden=!!route?.detail||!gaps.length;
+ if(gaps.length){
+  const next=gaps[(gaps.findIndex(o=>o.id===selected)+1)%gaps.length];
+  review.textContent='Проверить #'+next.id+' · пробел '+next.scanCheck.longestGap.toFixed(2)+' м';
+  review.onclick=()=>{select(next.id);$('zoom').click()};
+ }
+ $('items').replaceChildren();
+ const ordered=['shell','bend'].flatMap(type=>data.objects.filter(o=>o.type===type))
+  .concat(data.objects.filter(o=>o.profile),data.objects.filter(o=>!o.profile&&!['shell','bend'].includes(o.type)));
+ const block=!route&&data.tiling&&$('tileSelect').value;
+ if(data.tiling){
+  const n=data.objects.filter(o=>(!block||o.ownerBlock===block)&&layers[layerOf(o)]&&!hidden.has(o.id)).length;
+  $('total').textContent=format(n)+(block?' видно в блоке':' видно');
+ }
+ for(const o of ordered){
+  if(block&&o.ownerBlock!==block)continue;
+  if(!layers[layerOf(o)]||(route&&hidden.has(o.id)))continue;
+  const btn=document.createElement('button');btn.dataset.id=o.id;
+  const dim=o.profile==='I'?o.length.toFixed(2)+' м':['pipe','bend','shell'].includes(o.type)?'Ø '+Math.round(o.radius*2000)+' мм':o.area.toFixed(2)+' м²';
+  btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(hidden.has(o.id)?'Скрыт':dim)+'</span>';
+  btn.onclick=()=>select(o.id);$('items').append(btn);
+ }
+}
+function previewStations(scans,reports){
+ const legend=$('stationsLegend');
+ legend.replaceChildren();legend.hidden=true;
+ $('comparison').hidden=!scans?.length;
+ if(!scans?.length)return;
+ const palette=[[97,230,217],[255,174,73],[210,147,255],[107,177,255],[255,105,131],[183,235,95]];
+ for(const [i,scan] of scans.entries()){
+  const color=palette[i%palette.length];
+  for(const variant of ['before','after']){
+   const xyz=unpack(scan[variant]),rgb=new Uint8Array(xyz.length);
+   for(let j=0;j<rgb.length;j+=3)rgb.set(color,j);
+   mesh('cloud',xyz,{rgb,variant});
+  }
+  const line=document.createElement('div'),dot=document.createElement('i');
+  dot.className='dot';dot.style.backgroundColor='rgb('+color.join(',')+')';
+  line.append(dot,scan.name);
+  const review=reports[i].rcpComparison;
+  if(!i)line.append(' · опорный скан');
+  else if(review)line.append(' · Δ RCP '+review.translationMm.toFixed(1)+' мм / '+review.rotationDeg.toFixed(3)+'°');
+  else line.append(' · перекрытие '+(100*reports[i].overlap).toFixed(1)+'%');
+  legend.append(line);
+ }
+ const note=document.createElement('small');
+ note.textContent='Выборка до фильтрации. До совмещения показаны локальные координаты сканов.';
+ legend.append(note);
+}
+function show(scene,keepCamera=false,uploadedIfc=null){
+ for(const obj of drawables){gl.deleteVertexArray(obj.vao);obj.buffers.forEach(b=>gl.deleteBuffer(b))}
+ route=null;reviewCursor={};$('inspection').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;$('backRoute').hidden=true;
+ data=scene;
+ blockControls(data.tiling);
+ const ifc=$('ifc'),encoded=uploadedIfc||config.ifc?.[data.name];
+ ifc.hidden=!encoded;
+ ifc.onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([unpack(encoded,Uint8Array)],{type:'application/x-step'}));
+  link.download=data.tiling?'ScanBIM-Site.ifc':'ScanBIM-'+data.name+'.ifc';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+ };
+ drawables=[];hidden.clear();selected=null;
+ const site=data.name==='site',building=data.name==='building';
+ points=unpack(data.points);voxels=site?unpack(data.voxels):null;
+ if(site)mesh('site',box([0,0,0],data.basis,[data.cell,data.cell,data.cell]),{instances:voxels});
+ if(data.surface)surfaceMesh(data.surface);
+ if(data.patches){
+  const quad=new Float32Array([-1,-1,0,1,1,-1,0,1,1,1,0,1,-1,-1,0,1,1,1,0,1,-1,1,0,1]);
+  mesh('context',quad,{instances:points,patches:unpack(data.patches,Int8Array)});
+ }
+ const kinds=['shell','beam','column','pipe','bend','vertical','horizontal','wall','slab','member'].filter(k=>data.objects.some(o=>layerOf(o)===k));
+ for(const k of kinds){
+  objectMesh(k);
+  if(k==='beam'||k==='column')objectMesh(k,true);
+ }
+ (data.frameGaps||[]).forEach(gapGuides);
+ mesh('cloud',points,{rgb:data.semantic?unpack(data.semantic.rgb,Uint8Array):null});
+ layers={guide:false,context:!!data.patches,cloud:!site&&!data.patches&&!data.surface&&!data.objects.length,site:site&&!data.objects.length,beam:true,column:true,shell:true,pipe:true,bend:true,vertical:true,horizontal:true,wall:true,slab:true,member:true,surface:!!data.surface};
+ types.surface=site?'Оболочка площадки':'Поверхность скана';
+ if(data.patches){
+  kinds.unshift('context');
+  // Fitted rectangles can cover holes and hide the interior of a scan.
+  layers.wall=layers.slab=layers.vertical=false;
+  layers.horizontal=!!data.tiling?.jointPlanes?.added;
+ }
+ if(data.surface)kinds.push('surface');
+ if(site)kinds.push('site');
+ $('pointSize').hidden=!layers.cloud;
+ $('layers').replaceChildren();
+ const inputs={},frameButton=$('frameOnly');
+ let savedLayers=null,frameCamera=null;
+ frameButton.hidden=!kinds.some(k=>k==='beam'||k==='column');
+ frameButton.textContent='Только каркас';
+ frameButton.onclick=()=>{
+  if(savedLayers){
+   layers=savedLayers;savedLayers=null;
+   if(frameCamera){
+    ({angle,pitch,span,focus}=frameCamera);$('slice').value=frameCamera.slice;frameCamera=null;cut();
+   }
+  }else{
+   savedLayers={...layers};
+   frameCamera={angle,pitch,span,focus,slice:$('slice').value};
+   focusSteel();
+   for(const k of Object.keys(layers))layers[k]=k==='beam'||k==='column'||k==='guide';
+  }
+  frameButton.textContent=savedLayers?'Вернуть слои':'Только каркас';
+  for(const [k,input] of Object.entries(inputs))input.checked=layers[k];
+  $('pointSize').hidden=!layers.cloud;list();select(null);
+ };
+ for(const kind of [...kinds,'cloud']){
+  const count=kind==='surface'?data.surface.triangles:(kind==='cloud'||kind==='context')?points.length/3:kind==='site'?voxels.length/3:data.objects.filter(o=>layerOf(o)===kind).length;
+  const label=document.createElement('label');
+  label.innerHTML='<input type="checkbox" '+(layers[kind]?'checked':'')+'><i class="dot '+kind+'"></i>'+types[kind]+'<span class="count">'+format(count)+'</span>';
+  inputs[kind]=label.firstChild;
+  label.firstChild.onchange=e=>{layers[kind]=e.target.checked;$('pointSize').hidden=!layers.cloud;list();select(null)};
+  $('layers').append(label);
+ }
+ const stages=$('stages'),legend=$('legend'),run=data.run;
+ alignmentView='';
+ previewStations(config.alignment,run?.registration);
+ stages.hidden=!data.semantic;
+ $('overview').hidden=!(data.patches||data.surface);
+ $('envelope').hidden=!kinds.some(k=>k==='vertical'||k==='horizontal');
+ const detail=run?.architecture?.refinement;
+ detailView=false;
+ $('refined').hidden=!detail?.addedCells;
+ $('detailNote').hidden=true;
+ if(detail?.addedCells)$('detailNote').textContent='Зелёным показаны новые участки · +'+detail.addedArea.toFixed(2)+' м² по сетке. Проверено '+format(detail.points)+' точек.';
+ const modelButton=stages.querySelector('[data-view="model"]');
+ modelButton.disabled=!data.objects.length;
+ modelButton.title=data.objects.length?'Только распознанная геометрия':'Нет распознанных элементов';
+ $('layers').onchange=null;
+ legend.hidden=true;legend.replaceChildren();classView=false;
+ if(data.semantic){
+  const count=data.semantic.counts;
+  const total=Object.values(count).reduce((a,b)=>a+b,0);
+  const fraction=(100*(total-count.unassigned)/total).toFixed(1);
+  const metric=document.createElement('div');
+  metric.textContent='Сопоставлено '+fraction+'% из '+format(total)+' точек на экране';
+  legend.append(metric);
+  for(const [kind,n] of Object.entries(count)){
+   if(!n)continue;
+   const line=document.createElement('div');line.className='row';
+   line.innerHTML='<i class="dot '+kind+'"></i>'+(types[kind]||'Без класса')+'<span class="count">'+format(n)+'</span>';
+   legend.append(line);
+  }
+  const options=stages.querySelectorAll('button');
+  function preset(mode,initializing=false){
+   if(route)$('backRoute').click();
+   savedLayers=null;frameCamera=null;frameButton.textContent='Только каркас';
+   detailView=mode==='refined';
+   $('detailNote').hidden=!detailView;
+   alignmentView=['before','after'].includes(mode)?mode:'';
+   classView=mode==='labels'||!!alignmentView;
+   legend.hidden=mode!=='labels';
+   $('stationsLegend').hidden=!alignmentView;
+   $('save').disabled=!!alignmentView;
+   for(const button of options)button.classList.toggle('active',button.dataset.view===mode);
+   for(const k of Object.keys(layers)){
+    layers[k]=mode==='overview'?((k==='horizontal'&&!!data.tiling?.jointPlanes?.added)||['context','surface','shell','pipe','bend','beam','column'].includes(k)):mode==='envelope'?['shell','pipe','bend','beam','column','vertical','horizontal'].includes(k):(mode==='model'||detailView)?['shell','pipe','bend','beam','column','vertical','horizontal','wall','slab'].includes(k):k==='cloud';
+    if(inputs[k])inputs[k].checked=layers[k];
+   }
+   $('pointSize').hidden=!layers.cloud;
+   if(!initializing){list();select(null)}
+  }
+  for(const button of options)button.onclick=()=>preset(button.dataset.view);
+  const initial=run?.architecture?.exported?'envelope':data.patches?'overview':run?'model':'';
+  if(location.hash==='#refined'&&!$('refined').hidden)preset('refined',true);
+  else if(initial==='envelope')preset(initial,true);
+  else for(const button of options)button.classList.toggle('active',button.dataset.view===initial);
+  function resetPreset(){
+   for(const button of options)button.classList.remove('active');
+   legend.hidden=true;classView=false;alignmentView='';detailView=false;$('detailNote').hidden=true;
+   $('stationsLegend').hidden=true;$('save').disabled=false;
+  }
+  $('layers').onchange=()=>{resetPreset();draw()};
+  const toggleFrame=frameButton.onclick;
+  frameButton.onclick=()=>{resetPreset();toggleFrame()};
+ }
+ $('caption').hidden=false;
+ const title=data.tiling?'ScanBIM · Площадка по блокам':run?.source==='Sample-workshop'?'Тестовый цех · синтетический LAZ':run?'ScanBIM · Трек 1':data.raw?'ScanBIM · XYZ':building?'КУ-2 · Участок S095':site?'КУ-2 · Общий вид':data.stations.join(' + ');
+ const summary=data.tiling?data.tiling.tiles.length+' блоков · '+format(data.sampled)+' точек в выборке':run?.registration?'Сканов · '+run.registration.length+(contextLabel(run.steelRefinement?.context)?' + '+contextLabel(run.steelRefinement.context)+' для каркаса':'')+' / '+format(run.filtered)+' точек после фильтра':data.raw?format(data.sampled)+' точек':site?data.stations.length+' из '+config.total+' станций':building?data.stations.length+' станций · 17 × 15 × 21,6 м':'Радиус '+data.radius+' м · '+format(data.sampled)+' точек';
+ document.querySelector('header .sub').textContent=data.raw?'/   Облако точек':'/   КУ-2';
+ $('caption').innerHTML='<b>'+title+'</b><br><small></small>';
+ $('caption').querySelector('small').textContent=summary;
+ $('stats').textContent='Записей XYZ · '+format(data.records)+'  /  В выборке · '+format(data.sampled);
+ if(run){
+  const elapsed=Object.entries(run.seconds).reduce((s,[key,v])=>key==='Автономный просмотр'?s:s+v,0).toFixed(2);
+  $('stats').textContent='До фильтра · '+format(run.sampled)+'  /  После · '+format(run.filtered)+'  /  '+(encoded?'До IFC':'Обработка')+' · '+elapsed+' с';
+ }
+ if(data.tiling){
+  const t=data.tiling;
+  $('stats').textContent=(t.stations.length?'Станций '+t.stations.length+' · ':'')+format(t.records)+' исходных точек · '+format(t.assigned)+' сопоставлено в выборке';
+ }
+ $('coords').textContent='Начало XYZ · '+data.origin.map(x=>x.toFixed(2)).join('  /  ')+' м';
+ $('mode').textContent=data.neural?'Геометрия + cVAE':'Геометрия';
+ $('objects').hidden=!data.objects.length;$('total').textContent=format(data.objects.length)+' всего';
+ $('help').textContent=site?'Серая оболочка приблизительно показывает форму площадки по плотности сканов. Отключите её, чтобы осмотреть распознанные элементы.':
+ (frameButton.hidden?'':'Балки и колонны показаны по видимым участкам двутавров. Толщина полок и стенки условная. ')+
+ 'Нажмите на модель или строку, чтобы проверить размеры. JSON включает видимые слои и объекты целиком, независимо от среза.';
+ if(!$('envelope').hidden)$('help').textContent='«Здание» показывает крупные плоскости вместе с объектами. Пробелы в сетке могут быть вызваны перекрытием обзора. В IFC входят только плоскости с примыканиями. '+$('help').textContent;
+ if(data.patches)$('help').textContent='Общий вид совмещает серый рельеф по измерениям с цветными элементами. Рельеф даёт контекст и не входит в IFC. В режиме «Модель» также видны плоские участки. '+$('help').textContent;
+ if(data.tiling)$('help').textContent='Серый фон показывает выборку скана. В модели только кандидаты. Поддержка исходного замера и число точек в общей выборке рассчитаны отдельно.';
+ if(encoded)$('help').textContent='IFC содержит все экспортируемые элементы сцены, включая скрытые. JSON учитывает видимость. '+$('help').textContent;
+ $('info').hidden=true;$('save').disabled=false;
+ if(keepCamera){list();draw();return}
+ $('slice').value=1000;
+ angle=building ? .34 : .61;pitch=building ? .34 : .55;list();fit();
+ if(location.hash==='#levels'&&data.tiling&&!$('levelBlock').hidden)$('levelBlock').click();
+ if(location.hash==='#pipes'&&data.tiling&&!$('pipeBlock').hidden)$('pipeBlock').click();
+ if(location.hash==='#steel'&&data.tiling&&!$('steelBlock').hidden)$('steelBlock').click();
+ if(['#frame','#gaps'].includes(location.hash)&&!frameButton.hidden){
+  frameButton.click();
+  if(location.hash==='#gaps'&&data.frameGaps?.length)$('connections').querySelector('button')?.click();
+ }
+}
+async function load(){
+ const name=$('station').value;
+ const buttons=['station','run','radius','group','save','upload'];
+ emptyState(false);$('importBox').hidden=true;$('job').hidden=true;
+ $('archive').onclick=null;
+ buttons.forEach(k=>$(k).disabled=true);
+ error('Подготовка сцены…');
+ let timer;
+ try{
+  if(config.scenes)show(config.scenes[name]);
+  else{
+   timer=setInterval(async()=>{
+    try{const msg=await (await fetch('/status')).json();if(msg.text)$('busy').textContent=msg.text}catch{}
+   },800);
+   const response=await fetch('/scene?id='+encodeURIComponent(name)+'&group='+Number($('group').checked)+'&radius='+$('radius').value);
+   const scene=await response.json();
+   if(!response.ok)throw Error(scene.error);
+   show(scene);
+  }
+  $('busy').hidden=true;
+ }catch(e){error(e.message)}
+ finally{clearInterval(timer);buttons.forEach(k=>$(k).disabled=false);$('save').disabled=!data}
+}
+function save(){
+ const {points:cloud,voxels:cells,surface,semantic,patches,...meta}=data;
+ const result={...meta,objects:data.objects.filter(o=>layers[layerOf(o)]&&!hidden.has(o.id)),
+    coordinates:'local XYZ in metres; project XYZ = origin + local XYZ; box axes are columns of object.basis or scene basis',
+    status:'unverified candidates'};
+ if(result.frameGaps){
+  const included=new Set(result.objects.map(o=>o.id));
+  result.frameGaps=result.frameGaps.filter(g=>[...g.ids,...g.pieces].every(id=>included.has(id)));
+ }
+ if(cells&&layers.site){
+  result.voxelCenters=[];
+  for(let i=0;i<voxels.length;i+=3)result.voxelCenters.push(Array.from(voxels.subarray(i,i+3),x=>+x.toFixed(4)));
+ }
+ if(layers.cloud)result.cloud={encoding:'base64 little-endian float32 XYZ',data:cloud};
+ if(surface&&layers.surface)result.surface={...surface,encoding:'base64 LE uint16 XYZ + light, XYZ * scale + surface.origin, LE uint32 triangle indices'};
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
+ link.download='ScanBIM-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+}
+function pick(e){
+ if(!data||!data.objects.length)return;
+ const rect=canvas.getBoundingClientRect(),value=new Uint8Array(4);
+ draw(true);
+ gl.readPixels(Math.floor((e.clientX-rect.left)*canvas.width/rect.width),Math.floor((rect.bottom-e.clientY)*canvas.height/rect.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,value);
+ const id=value[0]+256*value[1];
+ select(id||null);
+ if(id)$('info').scrollIntoView({block:'nearest'});
+}
+function emptyState(empty){
+ document.body.classList.toggle('empty',empty);
+ $('stage').classList.toggle('empty',empty);
+ $('intro').hidden=!empty;
+}
+function chooseCloud(){
+ $('fileError').textContent='';
+ $('importBox').hidden=false;
+ $('closeImport').hidden=!data;
+ $('online').hidden=!config.local;
+ $('offline').hidden=!!config.local;
+ $('example').hidden=!config.example;
+ $('workshop').hidden=!config.workshop;
+ $('openReview').hidden=!config.review;
+ $('openBlocks').hidden=!config.siteReview;
+ $('openFrame').hidden=!config.frameReview;
+}
+$('closeImport').onclick=()=>$('importBox').hidden=true;
+$('upload').onclick=chooseCloud;
+$('choose').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=()=>{
+ const file=$('fileIn').files[0];
+ $('fileIn').value='';
+ if(file)importCloud(file);
+};
+$('example').onclick=()=>importCloud(null);
+$('workshop').onclick=()=>importCloud(null,'workshop');
+const zone=$('dropZone');
+zone.ondragover=e=>{e.preventDefault();zone.classList.add('over')};
+zone.ondragleave=()=>zone.classList.remove('over');
+zone.ondrop=e=>{
+ e.preventDefault();zone.classList.remove('over');
+ if(e.dataTransfer.files.length===1)importCloud(e.dataTransfer.files[0]);
+ else $('fileError').textContent='Выберите один файл.';
+};
+function importEvent(msg,filename){
+ const steps={
+  read:[1,'Читаем координаты'],
+  filter:[2,'Проверяем плотность и убираем изолированные точки'],
+  preview:[3,'Строим общий вид скана'],
+  context:[4,'Ищем трубы, стальной каркас и поверхности'],
+  refine:[4,'Проверяем плоскости и каркас по исходным точкам'],
+  objects:[5,'Проверяем геометрию по точкам'],
+  export:[6,msg.hasIfc?'Формируем ведомость и проверяем IFC':'Готовим ведомость и разметку'],
+  pack:[7,'Собираем архив с результатами']
+ };
+ if(msg.stage==='error')throw Error(msg.message);
+ if(steps[msg.stage]){
+  const [step,text]=steps[msg.stage];
+  $('jobState').textContent=step+' / 7';
+  $('jobStatus').textContent=text;
+  $('progress').value=step;
+ }
+ if(msg.stage==='preview'){
+  $('station').value='';
+  $('params').hidden=true;
+  $('busy').hidden=true;
+  emptyState(false);
+  show(msg.scene);
+ }else if(msg.stage==='context'){
+  show({...data,patches:msg.patches},true);
+ }else if(msg.stage==='objects'){
+  show({...data,objects:msg.objects,basis:msg.basis,neural:msg.neural},true);
+ }else if(msg.stage==='done'){
+  const scene=msg.scene;
+  show(scene,true,msg.ifc);
+  $('archive').hidden=false;
+  $('archive').onclick=()=>{
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob([unpack(msg.archive,Uint8Array)],{type:'application/zip'}));
+   link.download='ScanBIM-'+filename.replace(/\.[^.]*$/,'')+'.zip';
+   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+  };
+  $('progress').hidden=true;
+  $('jobState').textContent='Готово';
+  const n=scene.objects.filter(o=>['pipe','bend','beam','column','shell'].includes(o.type)||o.footprint?.neighbours.length||o.method==='joint-plane').length;
+  $('jobStatus').textContent=msg.ifc?
+    'Элементов в IFC · '+n+' из '+scene.objects.length+' кандидатов. Серый рельеф остаётся в просмотрщике.':
+    'Объектов для IFC не найдено. Доступны скан, разметка и ведомость. Проверьте масштаб и ориентацию.';
+ }
+ if(['preview','context','objects','done'].includes(msg.stage)){
+  $('caption').firstElementChild.textContent=filename;
+  $('save').disabled=msg.stage!=='done';
+ }
+}
+async function importCloud(file,preset='example'){
+ const hadIfc=!$('ifc').hidden;
+ const previous=[$('jobTitle').textContent,$('jobStatus').textContent,$('archive').onclick];
+ const filename=file?file.name:preset==='example'?'S008.ply':'Тестовый цех · синтетический LAZ';
+ const format=file?filename.split('.').pop().toLowerCase():preset;
+ const units=file?$('unitsIn').value:'m';
+ if(file&&!['xyz','txt','las','laz','ply'].includes(format)){
+  $('fileError').textContent='Поддерживаются XYZ, TXT, LAS, LAZ и PLY.';return;
+ }
+ if(file&&(!file.size||file.size>256*1024**2)){
+  $('fileError').textContent='Нужен непустой файл размером до 256 МиБ.';return;
+ }
+ const controls=['station','run','radius','group','upload','save'];
+ controls.forEach(k=>$(k).disabled=true);
+ $('importBox').hidden=true;
+ $('busy').hidden=true;
+ $('intro').hidden=true;
+ $('job').hidden=false;
+ $('jobTitle').textContent=filename;
+ $('jobState').textContent='0 / 7';$('jobStatus').textContent='Подготовка файла…';
+ $('ifc').hidden=true;
+ $('archive').hidden=true;$('archive').onclick=null;
+ $('progress').hidden=false;$('progress').value=0;
+ document.querySelector('aside').scrollTop=0;
+ let received=false,finished=false;
+ try{
+  const res=await fetch('/import?format='+format+'&units='+units,{
+    method:'POST',headers:{'X-ScanBIM':'local','Content-Type':'application/octet-stream'},body:file||new Blob([])});
+  if(!res.ok)throw Error(res.status===409?'Уже идёт обработка другого скана. Повторите позже.':'Ошибка при передаче файла · '+res.status);
+  const reader=res.body.getReader(),decoder=new TextDecoder();
+  let pending=[];
+  while(true){
+   const {value,done}=await reader.read();
+   if(done)break;
+   const lines=decoder.decode(value,{stream:true}).split('\n');
+   for(const part of lines.slice(0,-1)){
+    pending.push(part);
+    const line=pending.join('');pending=[];
+
+    const msg=JSON.parse(line);
+    if(msg.stage==='preview')received=true;
+    importEvent(msg,filename);
+    if(msg.stage==='done')finished=true;
+   }
+   pending.push(lines.at(-1));
+  }
+  if(!finished)throw Error('Соединение прервано. Проверьте окно приложения.');
+ }catch(e){
+  $('jobState').textContent='Ошибка';$('jobStatus').textContent=e.message;
+  $('progress').hidden=true;
+  if(!received){
+   chooseCloud();$('fileError').textContent=e.message;
+   $('ifc').hidden=!hadIfc;
+   $('job').hidden=!previous[2];
+   if(previous[2]){
+    $('jobTitle').textContent=previous[0];$('jobStatus').textContent=previous[1];
+    $('jobState').textContent='Готово';$('archive').hidden=false;$('archive').onclick=previous[2];
+   }
+  }
+ }finally{
+  controls.forEach(k=>$(k).disabled=false);
+  $('save').disabled=!data||!!alignmentView;
+ }
+}
+
+let drag=null;
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{
+ if(!data)return;
+ canvas.setPointerCapture(e.pointerId);
+ drag={x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey,moved:0};
+};
+canvas.onpointermove=e=>{
+ if(!drag)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.hypot(dx,dy);
+ if(drag.pan){
+  const {rightDir,upDir}=camera();
+  focus=add(focus,mul(add(mul(rightDir,-dx),mul(upDir,dy)),span/canvas.clientHeight));
+ }else{angle-=dx*.007;pitch=Math.max(-1.57,Math.min(1.57,pitch+dy*.007))}
+ draw();
+};
+canvas.onpointerup=e=>{if(drag&&drag.moved<4&&!drag.pan)pick(e);drag=null};
+canvas.onpointercancel=()=>drag=null;
+canvas.onwheel=e=>{
+ e.preventDefault();if(!data)return;
+ span=Math.min(1000,Math.max(.15,span*Math.exp(e.deltaY*.0015)));draw();
+};
+$('iso').onclick=()=>{angle=.61;pitch=.55;draw()};
+$('top').onclick=()=>{angle=-Math.PI/2;pitch=Math.PI/2;draw()};
+$('front').onclick=()=>{angle=-Math.PI/2;pitch=0;draw()};
+$('fit').onclick=()=>{if(data)fit()};
+$('slice').oninput=()=>{if(data)cut()};
+$('density').oninput=()=>draw();
+$('save').onclick=save;
+$('run').onclick=load;
+$('station').onchange=()=>{
+ const overview=['site','building'].includes($('station').value);
+ $('params').hidden=overview||!!config.scenes;
+ load();
+};
+window.addEventListener('resize',()=>draw());
+const startImport=config.local&&(new URLSearchParams(location.search).has('import')||!Object.keys(config.stations).length);
+if(config.local){
+ const prompt=new Option('Выбрать станцию проекта…','');prompt.disabled=true;
+ $('station').add(prompt);
+}
+if(config.scenes?config.scenes.building:config.stations.S095)$('station').add(new Option('КУ-2 · Участок S095','building'));
+if(config.scenes?config.scenes.site:Object.keys(config.stations).length)$('station').add(new Option('КУ-2 · Вся площадка','site'));
+const names=config.scenes?Object.keys(config.scenes).filter(n=>!['site','building'].includes(n)):Object.keys(config.stations);
+for(const n of names){
+ const title=config.scenes?config.scenes[n].stations.join(' + '):n+' · '+format(config.stations[n])+' точек';
+ $('station').add(new Option(title,n));
+}
+if(config.local&&!Object.keys(config.stations).length){
+ $('station').hidden=true;$('station').previousElementSibling.hidden=true;
+}
+if(startImport){
+ $('station').value='';
+ document.querySelector('header .sub').textContent='/   Импорт точек';
+ emptyState(true);$('busy').hidden=true;chooseCloud();
+}else{
+ if(config.local)$('station').selectedIndex=1;
+ load();
+}
+</script></body></html>

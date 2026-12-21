@@ -1,0 +1,7 @@
+numpy>=2.0,<3
+scipy>=1.14,<2
+scikit-image>=0.25,<1
+torch>=2.8,<3
+laspy>=2.5,<3
+lazrs>=0.6,<1
+plyfile>=1,<2
