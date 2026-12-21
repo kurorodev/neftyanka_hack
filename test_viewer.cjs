@@ -21,6 +21,26 @@ async function checkViewer(browser) {
   await page.goto(demo);
   await page.waitForSelector('#busy', { state: 'hidden' });
 
+  // Desktop docking, visibility and context actions.
+  const canvasWidth = await page.locator('#view').evaluate(el => el.clientWidth);
+  await page.keyboard.press('F4');
+  assert.ok(await page.locator('#view').evaluate(el => el.clientWidth) > canvasWidth);
+  await page.keyboard.press('F4');
+  await click('[data-group="pipe"] .eye');
+  assert.equal(await page.isChecked('[data-kind="pipe"]'), false);
+  await click('[data-group="pipe"] .eye');
+  await page.locator('#items [data-id="1"]').click({ button: 'right' });
+  assert.match(await page.innerText('#selectionSlot'), /340 мм/);
+  await page.locator('#objectMenu').getByText('Изолировать').click();
+  assert.ok(await page.isVisible('#backRoute'));
+  await escape();
+  await page.keyboard.press('/');
+  assert.ok(await page.evaluate(() => document.activeElement.id === 'search'));
+  await click('#home');
+  await page.keyboard.press('g');
+  assert.equal(await page.getAttribute('#grid', 'aria-pressed'), 'false');
+  await page.keyboard.press('g');
+
   async function download(id, count) {
     await click('#export');
     assert.match(await page.innerText(id), new RegExp('· ' + count + '$'));
