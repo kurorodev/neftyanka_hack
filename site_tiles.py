@@ -371,9 +371,13 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
             out = csv.writer(stream,delimiter=";")
             out.writerow(["ID","Класс","Блок","X, м","Y, м","Z, м","Длина, м","Радиус, м",
                           "Точек в выборке","Медиана, мм","Блоки поиска","Станции","Проверочных точек","Три грани из 8 срезов",
-                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято","Соседние поверхности"])
+                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято","Соседние поверхности",
+                          "Ячеек добавлено по плотным сканам","Добавлено, м²","Параллельные участки с общей границей"])
             for o in objects:
                 median = o["sampleMedian"]
+                dense = o.get("denseCheck",{})
+                paired = [str(i) for pair in meta.get("wallPairs",[]) if o["id"] in pair["ids"]
+                          for i in pair["ids"] if i!=o["id"]]
                 check = o.get("steelCheck",o.get("levelCheck",{}))
                 out.writerow([o["id"],o["type"],o["ownerBlock"],*np.round(origin+o["center"],4),
                               round(o["length"],4) if "length" in o else "",round(o["radius"],4) if "radius" in o else "",
@@ -383,7 +387,8 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                               round(check["median"]*1000,2) if check.get("median") is not None else "","да",
                               round(o["area"],3) if "area" in o else "",
                               check.get("checkedCells",""),o.get("footprint",{}).get("occupied",""),
-                              " ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[]))])
+                              " ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[])),
+                              dense.get("added",""),dense.get("area","")," ".join(paired)])
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])

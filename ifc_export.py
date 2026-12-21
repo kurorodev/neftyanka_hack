@@ -187,6 +187,12 @@ def build(scene, objects):
                     prop("ObservedTop", "IfcLengthMeasure", z+float(o["size"][2])/2)
                 else:
                     prop("ObservedElevation", "IfcLengthMeasure", z)
+                if "denseCheck" in o:
+                    dense = o["denseCheck"]
+                    prop("DenseAddedCells", "IfcInteger", int(dense["added"]))
+                    prop("DenseAddedArea", "IfcAreaMeasure", float(dense["area"]))
+                    prop("DenseSupport", "IfcInteger", int(dense["support"]))
+                    prop("DenseStations", "IfcText", ", ".join(dense["stations"]))
                 if fp["neighbours"]:
                     prop("AdjacentSurfaceIDs", "IfcText", ", ".join(str(n["id"]) for n in fp["neighbours"]))
             elif o.get("method")=="joint-plane":
@@ -274,6 +280,13 @@ def build(scene, objects):
     make("IfcRelContainedInSpatialStructure", GlobalId=guid("contents"),
          RelatedElements=products, RelatingStructure=building)
     index = {o["id"]: (o, e) for o, e in zip(objects, products)}
+    for pair in scene.get("tiling",{}).get("wallPairs",[]):
+        a,b = pair["ids"]
+        key = f"wall-pair/{a}/{b}"
+        group = make("IfcGroup", GlobalId=guid(key), Name=f"Wall patches #{a} and #{b}",
+                     Description=f"Shared grid edge {pair['shared']:.2f} m, plane offset {pair['offset']*1000:.1f} mm. Geometric evidence only.")
+        make("IfcRelAssignsToGroup", GlobalId=guid(key+"/members"),
+             RelatedObjects=[index[a][1],index[b][1]], RelatingGroup=group)
     nested = {}
     taken = set()
 

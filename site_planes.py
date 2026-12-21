@@ -329,15 +329,22 @@ def wall_surfaces(points,origin,basis,parts,stations=None):
     return walls
 
 
+def checked_mask(o):
+    fp,check = o["footprint"],o["levelCheck"]
+    extra = o.get("denseCheck",{})
+    return footprint_mask(dict(shape=fp["shape"],occupied=check["checkedCells"]+extra.get("added",0),
+                               rects=check["rects"]+extra.get("rects",[])))
+
+
 def adjacent_edges(items):
     """Count contiguous observed edge length using only checked cells on both faces."""
     from itertools import combinations
     grids = []
     for o in items:
-        fp,check = o["footprint"],o["levelCheck"]
+        fp = o["footprint"]
         axis = fp["axis"]
         uv = [(axis+1)%3,(axis+2)%3]
-        mask = footprint_mask(dict(shape=fp["shape"],occupied=check["checkedCells"],rects=check["rects"]))
+        mask = checked_mask(o)
         step = o["size"][uv]/fp["shape"]
         mid = o["center"]@o["basis"]
         low = mid-o["size"]/2
@@ -381,10 +388,19 @@ def add_levels(parts,points,origin,basis,meta,cloud=None):
         found = cloud_surfaces(points,basis,parts)
         total = len(points)
     walls = wall_surfaces(points,origin,basis,parts,stations)
+    if stations:
+        from wall_detail import observations, recover as refine_walls
+        refine_walls(walls,parts,observations(walls,stations,origin))
     begin = max((o["id"] for o in parts),default=0)+1
     for i,o in enumerate(found+walls,begin):
         o["id"] = i
         parts.append(o)
+    if stations:
+        from wall_detail import link
+        meta["wallPairs"] = link(walls)
+        dense = [o["denseCheck"] for o in walls if "denseCheck" in o]
+        meta["wallDetail"] = dict(refined=len(dense),added=sum(d["added"] for d in dense),
+                                  area=round(sum(d["area"] for d in dense),4))
     meta["surfaceEdges"] = adjacent_edges(found+walls)
     for name,items,pitch in (("levelGrid",found,PITCH if stations else FILE_PITCH),
                              ("wallGrid",walls,FILE_PITCH)):

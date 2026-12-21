@@ -145,6 +145,7 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
 <div class="gap sub" id="stats"></div>
 <div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
 <section id="blocks" hidden><h2>Блоки площадки</h2><select id="tileSelect" aria-label="Блок площадки"></select>
+<button class="wide gap" id="pairBlock" hidden></button>
 <button class="wide gap" id="wallBlock" hidden></button>
 <button class="wide gap" id="gridBlock" hidden></button>
 <button class="wide gap" id="levelBlock" hidden></button>
@@ -522,7 +523,7 @@ function draw(pick=false){
   gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?(classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
   gl.uniform3fv(U.color,obj.variant==='infill'?[.29,1,.75]:obj.type==='guide'?[1,.77,.26]:colors[obj.type]||[1,1,1]);
   if(obj.type==='audit'){
-   gl.uniform3fv(U.color,[.25,.84,.73]);
+   gl.uniform3fv(U.color,obj.variant==='dense'?[.77,1,.27]:obj.variant==='second'?[.42,.65,1]:[.25,.84,.73]);
    gl.depthFunc(gl.LEQUAL);
    gl.drawArrays(gl.TRIANGLES,0,obj.count);
    gl.depthFunc(gl.LESS);
@@ -754,29 +755,41 @@ function planeElevation(o){
  const z=data.origin[2]+o.center[2],h=o.size[2]/2;
  return 'Z '+(h?(z-h).toFixed(2)+' … '+(z+h).toFixed(2):z.toFixed(3))+' м';
 }
-function inspectPlane(o){
+function inspectPlane(o,pair=null){
  if(route)$('backRoute').click();
  const all=data.objects.filter(x=>x.levelCheck&&x.type===o.type).sort((a,b)=>b.area-a.area);
  const check=o.levelCheck,fp=o.footprint,area=$('inspection');
- route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value,detail:true,grid:o.id};
- hidden=new Set(data.objects.filter(p=>p.id!==o.id).map(p=>p.id));
+ const pairs=data.tiling?.wallPairs||[];
+ const shown=pair?pair.ids.map(id=>all.find(p=>p.id===id)):[o];
+ route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value,detail:true,grid:o.id,overlays:0};
+ hidden=new Set(data.objects.filter(p=>!shown.includes(p)).map(p=>p.id));
  const wall=o.type==='wall',layer=layerOf(o),axis=fp.axis;
  const iU=wall?1-axis:0,iV=wall?2:1,normal=column(o.basis,axis);
  const near=[],rgb=[],u=column(o.basis,iU),v=column(o.basis,iV);
+ const bounds=(dir,k)=>[Math.min(...shown.map(p=>dot(p.center,dir)-p.size[k]/2)),Math.max(...shown.map(p=>dot(p.center,dir)+p.size[k]/2))];
+ const [left,right]=bounds(u,iU),[bottom,top]=bounds(v,iV);
+ const width=right-left,height=top-bottom;
+ focus=add(add(mul(u,(left+right)/2),mul(v,(bottom+top)/2)),mul(normal,dot(o.center,normal)));
  for(let i=0;i<points.length;i+=3){
-  if(Math.abs(points[i+2]-o.center[2])>o.size[2]/2+.3)continue;
-  const p=points.subarray(i,i+3),d=[p[0]-o.center[0],p[1]-o.center[1],p[2]-o.center[2]];
-  if(Math.abs(dot(normal,d))>.25||Math.abs(dot(u,d))>o.size[iU]/2+.3||Math.abs(dot(v,d))>o.size[iV]/2+.3)continue;
+  if(Math.abs(points[i+2]-focus[2])>(wall?height/2:0)+.3)continue;
+  const p=points.subarray(i,i+3),d=[p[0]-focus[0],p[1]-focus[1],p[2]-focus[2]];
+  if(Math.abs(dot(normal,d))>.25||Math.abs(dot(u,d))>width/2+.3||Math.abs(dot(v,d))>height/2+.3)continue;
   near.push(...p);rgb.push(220,232,245);
  }
  mesh('cloud',new Float32Array(near),{rgb:new Uint8Array(rgb),variant:'detail'});
- mesh('audit',planeMesh({...o,footprint:{...fp,rects:check.rects}}));
+ function overlay(p,rects,variant){
+  mesh('audit',planeMesh({...p,footprint:{...p.footprint,rects}}),{variant});
+  route.overlays++;
+ }
+ shown.forEach((p,i)=>{
+  overlay(p,p.levelCheck.rects,i?'second':'first');
+  if(p.denseCheck)overlay(p,p.denseCheck.rects,'dense');
+ });
  layers={[layer]:true,audit:true,cloud:false};
- focus=[...o.center];
  angle=wall?Math.atan2(normal[1],normal[0]):Math.atan2(-u[0],u[1])+.18;
  pitch=wall?0:1.13;
  const margin=wall?0:.2;
- span=1.22*Math.max(o.size[iV]+margin*o.size[iU],(o.size[iU]+margin*o.size[iV])*canvas.clientHeight/canvas.clientWidth);
+ span=1.22*Math.max(height+margin*width,(width+margin*height)*canvas.clientHeight/canvas.clientWidth);
  $('slice').value=1000;
  $('backRoute').textContent='Вернуть сцену';
  $('backRoute').hidden=false;
@@ -784,18 +797,32 @@ function inspectPlane(o){
  area.hidden=false;area.replaceChildren();
  const picker=document.createElement('select');picker.id='planePick';picker.setAttribute('aria-label',wall?'Вертикальный участок':'Горизонтальный участок');
  all.forEach((v,i)=>picker.add(new Option('#'+v.id+' · '+v.area.toFixed(2)+' м² · '+planeElevation(v),i)));
- picker.selectedIndex=all.indexOf(o);
- picker.onchange=()=>inspectPlane(all[picker.selectedIndex]);area.append(picker);
+ if(pair)picker.add(new Option('Пара #'+pair.ids.join(' и #'),-1));
+ picker.selectedIndex=pair?all.length:all.indexOf(o);
+ picker.onchange=()=>{if(+picker.value>=0)inspectPlane(all[picker.selectedIndex])};area.append(picker);
  function line(msg,color){
   const text=document.createElement('div');text.textContent=msg;text.style.marginTop='8px';text.style.color=color;
   area.append(text);
  }
- line('В пределах 12 мм · '+format(check.checkedCells)+' из '+format(fp.occupied)+' ячеек ('+(100*check.checkedCells/fp.occupied).toFixed(1)+'%)','#79e5d2');
+ const added=shown.reduce((sum,p)=>sum+(p.denseCheck?.added||0),0);
+ if(added)line('Салатовым отмечены '+added+' яч. с двух и более станций · +'+shown.reduce((sum,p)=>sum+(p.denseCheck?.area||0),0).toFixed(2)+' м²','#c5f85a');
+ if(pair){
+  line('Бирюзовый #'+pair.ids[0]+' · синий #'+pair.ids[1]+'. Оранжевый цвет обозначает ячейки без контрольной точки в допуске.','#c5d5e0');
+  line('Общая граница по сетке · '+pair.shared.toFixed(2)+' м. Смещение плоскостей · '+(1000*pair.offset).toFixed(1)+' мм. Физический стык требует проверки.','#c5d5e0');
+ }else{
+ const initial=fp.occupied-added;
+ line('В пределах 12 мм · '+format(check.checkedCells)+' из '+format(initial)+' исходных ячеек ('+(100*check.checkedCells/initial).toFixed(1)+'%)','#79e5d2');
  line('Бирюзовым отмечены ячейки с контрольной точкой в допуске. Оранжевым — остальные ячейки модели. Пропуски оставлены открытыми.','#c5d5e0');
  line('Медиана по контрольным точкам в полосе ±25 мм · '+(1000*check.median).toFixed(1)+' мм. '+(check.multiScan?'Станции · '+o.stationsSeen.join(', '):'Проверка по одному файлу.'),'#c5d5e0');
+ }
  function button(id,label,action){
   const b=document.createElement('button');b.id=id;b.className='wide gap';b.textContent=label;
   b.onclick=()=>action(b);area.append(b);
+ }
+ function showPair(p){inspectPlane(all.find(x=>x.id===p.ids[0]),p)}
+ if(pair&&pairs.length>1)button('nextPair','Следующая пара →',()=>showPair(pairs[(pairs.indexOf(pair)+1)%pairs.length]));
+ if(!pair)for(const p of pairs.filter(p=>p.ids.includes(o.id))){
+  button('pair'+p.ids.join('_'),'Вместе с #'+p.ids.find(id=>id!==o.id),()=>showPair(p));
  }
  button('planeScan','Показать точки обзора',b=>{
   layers.cloud=!layers.cloud;b.textContent=layers.cloud?'Скрыть точки обзора':'Показать точки обзора';draw();
@@ -820,7 +847,7 @@ function inspectPlane(o){
   const next=data.objects.find(p=>p.id===edge.id&&p.levelCheck);
   if(next)button('edge'+edge.id,'К соседней поверхности #'+edge.id+' · '+edge.shared.toFixed(1)+' м',()=>inspectPlane(next));
  }
- if(all.length>1)button('planeNext','Следующий участок →',()=>inspectPlane(all[(picker.selectedIndex+1)%all.length]));
+ if(!pair&&all.length>1)button('planeNext','Следующий участок →',()=>inspectPlane(all[(picker.selectedIndex+1)%all.length]));
  cut();list();select(null);area.scrollIntoView({block:'nearest'});
 }
 function jointLevels(){
@@ -976,7 +1003,7 @@ function inspectRoute(o){
 $('backRoute').onclick=()=>{
  if(!route)return;
  if(route.detail){
-  if(route.grid){
+  for(let i=0;i<route.overlays;i++){
    const overlay=drawables.pop();
    gl.deleteVertexArray(overlay.vao);overlay.buffers.forEach(b=>gl.deleteBuffer(b));
   }
@@ -1093,6 +1120,10 @@ function blockControls(grid){
   gridButton.textContent=title+' · '+surfaces.length+' →';
   gridButton.onclick=()=>inspectPlane(surfaces[0]);
  }
+ const pairs=grid.wallPairs||[];
+ $('pairBlock').hidden=!pairs.length;
+ $('pairBlock').textContent='Общие границы стен · '+pairs.length+' →';
+ $('pairBlock').onclick=()=>inspectPlane(data.objects.find(o=>o.id===pairs[0].ids[0]),pairs[0]);
  const levels=$('levelBlock'),joints=jointLevels();
  levels.hidden=!joints.length;
  levels.textContent='Уровни у труб · '+joints.length+' →';
@@ -1342,6 +1373,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(keepCamera){list();draw();return}
  $('slice').value=1000;
  angle=building ? .34 : .61;pitch=building ? .34 : .55;list();fit();
+ if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();
  if(location.hash==='#walls'&&data.tiling&&!$('wallBlock').hidden)$('wallBlock').click();
  if(location.hash==='#planes'&&data.tiling&&!$('gridBlock').hidden)$('gridBlock').click();
  if(location.hash==='#levels'&&data.tiling&&!$('levelBlock').hidden)$('levelBlock').click();

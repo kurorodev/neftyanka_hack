@@ -155,6 +155,12 @@ def is_panel(o):
     if o.get("method") in ("level-grid","wall-grid"):
         check = o.get("levelCheck",{})
         n = fp.get("occupied",0)
+        extra = o.get("denseCheck",{})
+        added = extra.get("added",0)
+        if extra and (o["method"]!="wall-grid" or not 0<added<n or
+                      len(set(extra.get("stations",[])))<2 or extra.get("support",0)<10*added):
+            return False
+        n -= added
         wall = o["method"]=="wall-grid"
         matches = (o.get("type")=="wall" and fp.get("axis") in (0,1) if wall
                    else o.get("type")=="slab" and fp.get("axis")==2)
