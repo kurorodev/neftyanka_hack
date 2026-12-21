@@ -2477,10 +2477,10 @@ async function refreshCatalog(){
  try{
   const res=await fetch('/catalog');
   if(!res.ok)throw Error('Не удалось прочитать CAD-библиотеку');
-  const {parts}=await res.json();
-  $('cadCount').textContent='· '+parts.length;
+  const {parts,demoAvailable}=await res.json();
+  $('cadCount').textContent=parts.length?'· '+parts.length:demoAvailable?'· демо доступно':'· 0';
   $('cadParts').replaceChildren();
-  if(!parts.length)$('cadParts').textContent='Добавьте детали из вашей CAD-системы.';
+  if(!parts.length)$('cadParts').textContent=demoAvailable?'Для тестового цеха готовы 8 демонстрационных деталей. Для своих сканов добавьте IFC или STEP.':'Добавьте детали из вашей CAD-системы.';
   for(const p of parts){
    const row=document.createElement('div');
    row.textContent=types[p.kind]+' · '+p.name+' ('+p.source+')';

@@ -1,6 +1,7 @@
 """Local CAD catalogue. Import once; reconstruction uses cached engineering meshes."""
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -9,7 +10,13 @@ from cad_import import AXES, KINDS, read_ifc, read_step
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CATALOG = ROOT / "cad_library"
+DEMO_SOURCE = ROOT / "Sample-catalog.ifc"
 FORMATS = {"ifc", "step", "stp"}
+
+
+def demo_available():
+    return DEMO_SOURCE.is_file() and all(importlib.util.find_spec(name) is not None
+                                        for name in ("ifcopenshell", "trimesh", "rtree"))
 
 
 def load_catalog(directory=DEFAULT_CATALOG):

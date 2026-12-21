@@ -142,6 +142,17 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             import_file(bad, self.library, kind="pipe")
 
+    def test_builtin_demo(self):
+        from cloud_import import process
+        events = {}
+        process(io.BytesIO(), 0, "workshop", "m", lambda stage, **msg: events.update({stage: msg}), self.library)
+        scene = events["done"]["scene"]
+        self.assertEqual(scene["catalog"]["templates"], 8)
+        self.assertEqual(scene["catalog"]["matched"], 18)
+        self.assertFalse(self.library.exists())
+        matched = [o for o in scene["objects"] if "cad" in o]
+        self.assertTrue(all(o["cad"]["source"] == "Sample-catalog.ifc" for o in matched))
+
     def test_workshop_import(self):
         from cloud_import import process
         source = self.root / "pipe.ifc"

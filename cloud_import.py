@@ -44,6 +44,12 @@ def process(stream, size, fmt, units, emit, catalog=None):
             path = root / ("scan."+fmt)
             copy_input(stream, path, size)
         emit("read")
+        # Only the synthetic workshop uses the bundled demonstration catalogue.
+        if fmt == "workshop" and catalog is not None and not any(Path(catalog).glob("*.json")):
+            from cad_catalog import DEMO_SOURCE, demo_available, import_file
+            if demo_available():
+                catalog = root / "demo-catalog"
+                import_file(DEMO_SOURCE, catalog)
         args = SimpleNamespace(align=None, station=None, cloud=path, units=units,
                                ifc_python=ifc_python(), out=root/"result", catalog=catalog)
         config = run(args, emit)

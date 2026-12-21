@@ -177,9 +177,9 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
                     self.send_error(403)
                     return
-                from cad_catalog import DEFAULT_CATALOG, load_catalog, public_part
+                from cad_catalog import DEFAULT_CATALOG, demo_available, load_catalog, public_part
                 directory = getattr(self.server, "catalog_dir", DEFAULT_CATALOG)
-                payload = json_bytes(dict(parts=[public_part(p) for p in load_catalog(directory)]))
+                payload = json_bytes(dict(parts=[public_part(p) for p in load_catalog(directory)], demoAvailable=demo_available()))
             elif url.path == "/scene":
                 name = args.get("id", ["site"])[0]
                 radius = int(args.get("radius", ["10"])[0])
