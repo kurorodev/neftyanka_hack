@@ -321,6 +321,9 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
     if audit and cloud is None:
         from joint_context import add_surfaces
         add_surfaces(parts,origin,basis,meta)
+    if audit:
+        from site_planes import add_levels
+        add_levels(parts,points,origin,basis,meta,cloud)
     tiles = {t["code"]:t for t in meta["tiles"]}
     for tile in tiles.values():
         tile["objects"] = 0
@@ -368,17 +371,18 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
             out = csv.writer(stream,delimiter=";")
             out.writerow(["ID","Класс","Блок","X, м","Y, м","Z, м","Длина, м","Радиус, м",
                           "Точек в выборке","Медиана, мм","Блоки поиска","Станции","Проверочных точек","Три грани из 8 срезов",
-                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²"])
+                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято"])
             for o in objects:
                 median = o["sampleMedian"]
-                check = o.get("steelCheck",{})
+                check = o.get("steelCheck",o.get("levelCheck",{}))
                 out.writerow([o["id"],o["type"],o["ownerBlock"],*np.round(origin+o["center"],4),
                               round(o["length"],4) if "length" in o else "",round(o["radius"],4) if "radius" in o else "",
                               o["sampleHits"],round(1000*median,2) if median is not None else "",
                               " ".join(o.get("blocks",[]))," ".join(o.get("stationsSeen",[])),
                               check.get("points",""),check.get("common",""),
                               round(check["median"]*1000,2) if check.get("median") is not None else "","да",
-                              round(o["area"],3) if "area" in o else ""])
+                              round(o["area"],3) if "area" in o else "",
+                              check.get("checkedCells",""),o.get("footprint",{}).get("occupied","")])
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])

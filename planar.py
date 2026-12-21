@@ -152,6 +152,14 @@ def trace_planes(objects):
 
 def is_panel(o):
     fp = o.get("footprint",{})
+    if o.get("method")=="level-grid":
+        check = o.get("levelCheck",{})
+        n = fp.get("occupied",0)
+        return (o.get("type")=="slab" and fp.get("axis")==2 and n>=(200 if check.get("multiScan") else 50)
+                and .55*n<=check.get("checkedCells",0)<=n
+                and check.get("median",1.)<=.008
+                and (check.get("multiScan") is False or
+                     (len(set(o.get("stationsSeen",[])))>=2 and o.get("sharedCells",0)>=.1*n)))
     if o.get("method")=="joint-plane":
         return (o.get("type")=="slab" and fp.get("axis")==2 and fp.get("occupied",0)>=45
                 and len(set(o.get("stationsSeen",[])))>=2 and o.get("sharedCells",0)>=8)

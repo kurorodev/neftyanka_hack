@@ -67,11 +67,15 @@ class Blocks(unittest.TestCase):
         from site_tiles import detect, assemble, ROOT
         from collections import Counter
         data=file_points(ROOT/"Sample-workshop.laz","m",20.)
-        points,_,basis,_,meta=data
-        result=assemble(detect(*data,20.,2.),points,basis,meta)
+        points,origin,basis,_,meta=data
+        result=assemble(detect(*data,20.,2.),points,basis,meta,origin=origin,cloud=ROOT/'Sample-workshop.laz')
         self.assertEqual(len(meta["tiles"]),4)
         self.assertEqual(Counter(o["type"] for o in result),
-                         dict(column=6,beam=3,shell=1,pipe=6,bend=3))
+                         dict(column=6,beam=3,shell=1,pipe=6,bend=3,slab=2))
+        planes=sorted((o for o in result if o["type"]=="slab"),key=lambda o:o["center"][2])
+        self.assertAlmostEqual(planes[0]["center"][2]+origin[2],0.,places=3)
+        self.assertTrue(85.<planes[0]["area"]<=96.)
+        self.assertAlmostEqual(planes[1]["center"][2]+origin[2],3.55,places=3)
 
     def test_mm(self):
         with tempfile.TemporaryDirectory() as d:
