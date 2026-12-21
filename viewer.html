@@ -3,38 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ScanBIM · КУ-2</title>
+<title>Ось · Просмотр BIM</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--line:#2c3b48;--muted:#9aafbf;--accent:#65e4cc;--panel:#111d28}
-body{margin:0;color:#e6eff6;background:#0b141e;font:14px/1.45 system-ui,sans-serif}
-header,footer,.row,.tools,label{display:flex;align-items:center;gap:10px}
-header,footer{padding:0 20px;justify-content:space-between;background:#101b25}
+:root{color-scheme:dark;--line:#364048;--muted:#b3bfc8;--accent:#ffba53;--panel:#1b2229;--field:#252e37;--ink:#eff3f6}
+body{margin:0;color:var(--ink);background:#10161c;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header,footer,.row,.tools,label,nav{display:flex;align-items:center;gap:10px}
+header,footer{padding:0 20px;justify-content:space-between;background:#181e24}
 header{height:64px;border-bottom:1px solid var(--line)}
-strong{font-size:20px;letter-spacing:-.7px}strong b{color:var(--accent)}
-.logo{width:24px;height:24px;border:2px solid var(--accent);transform:rotate(30deg);border-radius:5px;box-shadow:inset 0 0 0 4px var(--panel),inset 0 0 0 6px var(--accent)}
-small,footer,.sub{color:var(--muted);font-size:12px}
-main{display:grid;grid-template-columns: minmax(0,1fr) 316px;height:calc(100dvh - 100px)}
-#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 48%,#1d3346,#0b141e 78%)}
+strong{font-size:21px;letter-spacing:-.7px}strong b,.logo{color:var(--accent)}
+header .sub{padding-left:16px;margin-left:6px;border-left:1px solid #49515a;font-size:15px}
+#mode{margin-right:12px}
+small,.sub,footer{color:var(--muted);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,25vw,400px);height:calc(100dvh - 100px)}
+#stage{position:relative;overflow:hidden;background-color:#10161c;background-image:radial-gradient(#303942 0.8px,transparent 1px);background-size:22px 22px}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-.tools,#caption,#scale,#busy{position:absolute;background:#111e2be8;border:1px solid var(--line);border-radius:9px}
-.tools{left:16px;top:16px;padding:4px;gap:2px}
-#caption{left:16px;bottom:16px;padding:10px 14px;max-width:70%;pointer-events:none}
-#scale{right:16px;bottom:16px;text-align:center;padding:6px 12px;pointer-events:none}
-#ruler{border:1px solid var(--accent);border-top:0;height:5px}
+.tools,#caption,#scale,#busy,.zoom{position:absolute;background:#191f26f5;border:1px solid var(--line);border-radius:5px}
+.tools{left:18px;top:18px;padding:3px;gap:2px}
+#caption{left:18px;bottom:18px;padding:8px 13px;max-width:65%;pointer-events:none;border-left:3px solid var(--accent)}
+#scale{right:18px;bottom:18px;text-align:center;padding:5px 10px;pointer-events:none}
+#ruler{border:1px solid var(--ink);border-top:0;height:5px}
 #busy{top:48%;left:50%;transform:translate(-50%,-50%);padding:16px 22px;max-width:90%;z-index:2}
-aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line)}
-section{padding:16px 18px;border-bottom:1px solid var(--line)}
-h2{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
-button,select{background:#1d2c3b;color:inherit;font:inherit;font-weight:500;cursor:pointer;border:1px solid #35495b;border-radius:6px;padding:8px 11px}
-button:hover,select:hover,button.active{background:#294659;color:#fff}
-.tools button{background:transparent;border:0;font-size:13px}.tools button:hover,.tools button.active{background:#2c4458}
-button.primary{background:var(--accent);color:#082621;border-color:transparent;font-weight:650}
-button:disabled,select:disabled{opacity:.5;cursor:default}
-select{max-width:100%;width:100%}
-label{margin:9px 0;cursor:pointer}input{accent-color:var(--accent);margin:0}input[type=range]{width:100%}
+aside{background:var(--panel);overflow:auto;border-left:1px solid var(--line);scroll-padding-top:56px;scrollbar-width:thin}
+section{padding:16px 20px;border-bottom:1px solid var(--line)}
+h2{font-size:16px;letter-spacing:-.2px;margin:0}
+button,select,input[type=search]{background:var(--field);color:inherit;font:inherit;font-weight:500;cursor:pointer;border:1px solid #414c57;border-radius:4px;padding:8px 11px}
+button svg{vertical-align:-4px;margin-right:6px;pointer-events:none}
+button:hover,select:hover,button.active{background:#374451;color:white}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tools button,.zoom button,nav button{background:transparent;border:0}
+.tools button:hover,.zoom button:hover,nav button:hover{background:#303943}
+.tools button.active,#stages button.active{background:#453727;color:#ffca7b;box-shadow:inset 0 0 0 1px #926c34}
+button.primary{background:var(--accent);color:#1c1811;border-color:transparent;font-weight:650}
+button.primary:hover{background:#ffcd83}
+button:disabled,select:disabled{opacity:.55;cursor:default}
+select,input[type=search]{max-width:100%;width:100%;margin-top:10px}
+label{margin:9px 0;cursor:pointer}input{accent-color:var(--accent);margin:0}input[type=range]{width:100%;cursor:pointer}
 .row{justify-content:space-between}.gap{margin-top:12px}.wide{width:100%}
-.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+.dot{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
 .shell{background:#bee457}
 #shellGrid{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;margin:6px 0}
 #shellGrid i{height:5px;border-radius:1px;background:#374859}
@@ -46,29 +52,20 @@ label{margin:9px 0;cursor:pointer}input{accent-color:var(--accent);margin:0}inpu
 .track i{position:absolute;height:100%;top:0;background:#c59aff}
 .track i.steel-gap,.track i.trace{background:#65e4cc}
 #items{max-height:270px;overflow:auto;margin-top:8px}
-#items button{width:100%;display:flex;gap:8px;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:13px;padding:9px 4px}
-#items button.active,#items button:hover{background:#254052}
-#info{background:#192c3b;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px}
-#info .row{margin-top:6px}#info button{font-size:12px}
+#items button{width:100%;display:flex;gap:8px;align-items:center;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:14px;padding:9px 4px}
+#info .row{margin-top:6px}#info button{font-size:13px}
 footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!important}
-@media(max-width:760px){main{display:block;height:auto}#stage{height:59dvh}aside{border-left:0}footer,.desktop{display:none}header{height:54px;padding:0 12px}strong{font-size:17px}.tools{top:8px;left:8px}.tools button{padding:6px 8px}#caption{left:8px;bottom:8px;font-size:12px}#scale{right:8px;bottom:8px}}
 #presets,#comparison{display:flex;gap:4px}#stages button{flex:1;padding:7px 3px;font-size:13px}
 #comparison{margin-bottom:5px}
 #stationsLegend{font-size:12px;margin:10px 0;overflow-wrap:anywhere}
 #stationsLegend .dot{margin-right:6px}
 #stationsLegend div{margin-top:5px}
-#stages button.active{background:#65e4cc;color:#102637;font-weight:600}
 #legend{margin-top:10px;font-size:12px}#legend .row{margin-top:5px}
 .unassigned{background:#4f6579}
 .context{background:#91a9b9}
-#importBox{position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);width:min(440px,93%);max-height:94%;overflow:auto;background:#132331fa;border:1px solid #354c5c;border-radius:17px;padding:26px;box-shadow:0 20px 70px #0005}
 #closeImport{position:absolute;right:13px;top:12px;padding:0 7px;font-size:20px}
-#importBox h1{font-size:23px;margin:9px 0 17px;letter-spacing:-.7px}
-.eyebrow{font-size:11px;letter-spacing:1.6px;color:var(--accent);font-weight:600}
 #unitsIn{width:auto;margin-left:auto}
-#dropZone{display:flex;flex-direction:column;align-items:center;gap:8px;margin:16px 0 12px;border:1px dashed #538a91;border-radius:11px;background:#10202c;padding:21px 8px}
 #openBlocks,#openFrame,#openReview{display:block;color:var(--accent);margin-top:14px;text-align:center}#dropZone svg,#offline a{color:var(--accent)}
-#dropZone.over{background:#1b3c44;border-color:var(--accent)}
 #choose{padding:9px 28px}
 #fileError{color:#ffb584;overflow-wrap:anywhere;margin-top:8px}
 #stationTrials{margin-top:11px;color:#c5d6e4;font-size:12px}
@@ -83,28 +80,244 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
 #jobTitle{font-weight:600}
 #jobStatus{color:#b8cbd7;margin:5px 0}
 #jobState{color:var(--accent);font-size:12px;white-space:nowrap;flex-shrink:0}
-#upload{background:#24404a;color:var(--accent);border-color:#38626b}
 #presets{display:grid;grid-template-columns:repeat(2,1fr)}
 #presets:has(#overview[hidden]){grid-template-columns:repeat(3,1fr)}
 #stage.empty .tools,#stage.empty #scale,#stage.empty #caption,body.empty #layerSection,body.empty #help,body.empty #objects{display:none}
-#intro{line-height:1.65;color:#aec4d2}
-#intro ol{padding-left:20px}
-#intro li{margin:8px 0}
-#intro li::marker{color:var(--accent)}
 #caption{overflow-wrap:anywhere}
-@media(max-width:850px){.desktop{display:none}header{padding:0 10px}header .row{gap:4px}header button{padding:7px}main{grid-template-columns:minmax(0,1fr) 266px}section{padding:12px}#importBox{padding:18px}}
-@media(max-width:620px){main{grid-template-columns:1fr;grid-template-rows:60% 40%}body.empty main{grid-template-rows:86% 14%}aside{border-top:1px solid var(--line)}.logo,footer span:first-child{display:none}header strong{font-size:16px}header button{font-size:11px}#stage .tools{left:6px;top:6px}.tools button{padding:6px;font-size:12px}#caption{font-size:12px}}
+nav{position:sticky;top:0;background:#181e24;border-bottom:1px solid var(--line);z-index:1;gap:0}
+nav button{flex:1;padding:13px 5px;color:var(--muted);font-weight:600}
+nav button:focus-visible{outline-offset:-3px}
+#stats{margin-top:10px}
+#stats div{display:flex;justify-content:space-between;padding:2px 0}
+#stats b{font-weight:500;color:var(--ink)}
+#scene:has(#station[hidden]) #stats{margin-top:0}
+#layers label{margin:0;padding:5px 0}
+#layers label:hover{background:#26303a}
+#layers input{width:16px;height:16px;cursor:pointer}
+#layers label:has(input:not(:checked)){color:var(--muted)}
+#resetSlice,#frameOnly{font-size:13px;padding:5px 9px}
+#connections:empty,#matches:empty{display:none}
+#matches{margin-top:8px}
+#search{cursor:text;background:#131a21}
+#items button.active,#items button:hover{background:#333c45}
+#items button.active{box-shadow:inset 3px 0 var(--accent);padding-left:9px}
+#info{margin:12px 0 8px;padding:12px;background:#262f38;border-radius:4px;border-left:3px solid var(--accent);font-size:14px}
+#orientation{width:96px;position:absolute;right:13px;top:10px;pointer-events:none}
+#orientation line{stroke:currentColor;stroke-width:2}
+#orientation text{fill:currentColor;text-anchor:middle;dominant-baseline:central;font:bold 13px monospace}
+.zoom{right:18px;top:50%;transform:translateY(-50%);display:grid;padding:2px}
+.zoom button{height:38px;width:38px;padding:0;font:22px Arial}
+.zoom svg{margin:0}
+#fit{border-top:1px solid var(--line)}
+#importBox{position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);width:min(470px,94%);max-height:96%;overflow:auto;background:var(--panel);border:1px solid #47515c;border-radius:7px;padding:28px;box-shadow:0 12px 60px #0008}
+#importBox h1,#intro h2{font-size:25px;line-height:1.2;letter-spacing:-.6px;margin:9px 0 22px}
+.eyebrow{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);font-weight:600}
+#unitsIn{margin-top:0}
+#dropZone{display:flex;flex-direction:column;align-items:center;gap:8px;margin:16px 0 12px;border:1px dashed #697783;border-radius:4px;background:#131a20;padding:26px 8px}
+#dropZone.over{background:#3e3426;border-color:var(--accent)}
+#dropZone svg{margin-bottom:8px}
+#workshop{margin-top:20px}
+#intro{max-width:620px;padding:32px;border:0;margin:auto}
+#intro h2{font-size:clamp(28px,3vw,46px);margin-bottom:0}
+#intro p{font-size:17px;max-width:520px;line-height:1.55}
+#diagram{margin-top:16px;height:auto;cursor:default;touch-action:auto}
+body.empty main{grid-template-columns:1.2fr 1fr;background:radial-gradient(#303942 .8px,transparent 1px) 0 0/22px 22px}
+body.empty #stage{grid-area:1/2;background:none}
+body.empty aside{background:none;border:0;display:grid;align-content:safe center}
+body.empty #scene:has(#station[hidden]),body.empty nav,body.empty #orientation,body.empty .zoom,body.empty .actions,body.empty .mouse,body:not(.empty) .local{display:none}
+body.empty #scene,body.empty #job{width:min(100%,520px);margin:auto;background:var(--panel)}
+body.empty #stage:has(#importBox[hidden]){display:none}
+body.empty aside:has(#job:not([hidden])) #intro{display:none}
+body.empty main:has(#importBox[hidden]) aside{min-height:100%}
+body.empty main:has(#importBox[hidden]){display:block;overflow:auto}
+body.empty #importBox{left:46%}
+@media(max-width:1000px){
+ .desktop{display:none}header{padding:0 12px}.tools svg{display:none}
+ main{grid-template-columns:minmax(0,1fr) 315px}section{padding:14px}
+ body.empty main{grid-template-columns:1fr 1.15fr}
+ body.empty #importBox{left:50%}#importBox{padding:20px}
+ footer{font-size:11px}
+}
+@media(max-width:760px){
+ header{height:54px;padding:0 10px}header strong{font-size:17px}header .row{gap:5px}
+ header button{font-size:13px;padding:8px}header button span,.logo,footer{display:none}
+ header button svg{margin-right:3px}#upload svg{margin:0}
+ main,body.empty main{display:block;height:auto}
+ #stage{height:56dvh;min-height:290px;position:sticky;top:0;z-index:2}
+ aside{overflow:visible;border:0}
+ nav{top:max(56dvh,290px)}
+ html{scroll-padding-top:calc(max(56dvh,290px) + 52px)}
+ body.empty #stage{position:static;height:auto;min-height:0}
+ body.empty #view,body.empty #intro h2,body.empty #intro .eyebrow{display:none}
+ body.empty #importBox{position:static;transform:none;width:100%;max-height:none;border:0;border-radius:0;box-shadow:none}
+ body.empty aside{display:flex;flex-direction:column}#intro{order:2;padding:20px}
+ body.empty #job{order:0}
+ .tools{left:8px;top:8px}.tools button{padding:8px 6px;font-size:12px}
+ #orientation{width:66px;right:4px;top:2px}
+ #caption{left:8px;bottom:8px;padding:4px 7px;font-size:12px;max-width:60%;max-height:26%;overflow:auto;pointer-events:auto}
+ #scale{bottom:8px;right:8px;padding:4px}#scale small,#caption small{font-size:11px}
+ .zoom{right:6px}.zoom button{width:32px;height:32px}
+}
+@media(max-height:540px) and (max-width:760px){
+ #stage{position:relative;min-height:310px;z-index:0}
+ nav{top:0}
+ html{scroll-padding-top:52px}
+}
+/* Ось */
+:root{--ink:#f6f7fb;--panel:#171b24;--line:#ffffff17;--muted:#aab2c3;--accent:#ff994c;--field:#ffffff08;--depth:0;--glass:linear-gradient(125deg,#222733ee,#141821e8);--shadow:inset 0 1px #ffffff0f,0 16px 50px #0004}
+body{background:#090c12;letter-spacing:.01em}
+header,footer{border:0;background:transparent;padding:0 28px}
+header{height:80px}
+header .sub{padding-left:22px;border-color:#ffffff30}
+header strong{font-size:30px;font-weight:600;letter-spacing:-1.6px}
+.logo{color:var(--accent)}
+button,select,input[type=search]{border-radius:11px;border-color:#ffffff19;padding:10px 14px;transition:background .18s,color .18s}
+button:hover,select:hover{background:#ffffff19}
+button.primary{background:#f8f9ff;color:#151821}
+button.primary:hover{background:#dce4f9}
+.actions button{border-radius:30px;padding:11px 18px}
+select{background-color:#242a35}
+main{height:calc(100dvh - 116px);position:relative;display:block}
+#stage,body.empty main{background:radial-gradient(ellipse at 62% 55%,#202e46 0%,#111722 37%,#090c12 73%)}
+#stage{height:100%;isolation:isolate}
+#stage:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(90deg,#91bcff15 1px,transparent 1px),linear-gradient(#91bcff15 1px,transparent 1px);background-size:50px 50px;transform:perspective(700px) rotateX(63deg) rotateZ(-36deg) scale(1.7);mask-image:radial-gradient(ellipse 42% 34%,black,transparent)}
+#view{filter:drop-shadow(0 26px 26px #0008)}
+body:not(.empty) #inspector{border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);background:var(--glass);backdrop-filter:blur(20px);scrollbar-width:none}
+nav{background:#1d212b;padding:8px;gap:4px}
+nav button{padding:10px 4px;border-radius:20px}
+nav button:hover,nav button:focus-visible{color:white;background:#ffffff12}
+#summary{font-size:23px;font-weight:550;letter-spacing:-.7px;overflow-wrap:anywhere}
+#scene h2{display:none}
+#stats{font-size:14px;line-height:1.55}
+#stats b{font-weight:550}
+#layers label{padding:7px 0}
+#layers input{margin-right:4px}
+.dot{border-radius:50%}
+/* The class legend retains the RGB values embedded by semantics.py. */
+:where(#layers,#items,#annotations) .pipe{background:#ff9921}
+:where(#layers,#items,#annotations) .beam{background:#d6e8ff}
+:where(#layers,#items,#annotations) .column{background:#85ade8}
+:where(#layers,#items,#annotations) .shell{background:#4a91ff}
+:where(#layers,#items,#annotations) .bend{background:#ff6333}
+:where(#layers,#items,#annotations) .vertical{background:#738fba}
+:where(#layers,#items,#annotations) .horizontal{background:#42577a}
+#presets{gap:6px}
+#stages button{padding:9px 5px}
+#stages button.active,.tools button.active{background:#eef1fa;color:#13151d;box-shadow:none}
+#stages button:hover:not(.active){background:#ffffff1a}
+#items button{border-radius:8px}
+#info{border:1px solid #ffffff25;border-radius:14px;padding:15px;line-height:1.7}
+#info>b{display:inline-block;font-size:17px}
+#panelControls,.tools,.zoom,#caption,#scale,.callout,#busy{position:absolute;background:var(--glass);border-radius:18px;box-shadow:var(--shadow);border:1px solid #ffffff1a;backdrop-filter:blur(18px)}
+#panelControls,.tools,.zoom{display:flex;align-items:center;gap:3px;padding:5px;border-radius:40px}
+#panelControls{top:12px;right:26px}
+#panelControls button,.zoom button,.tools button{background-color:transparent;border:0;border-radius:30px}
+#panelControls button:hover,.zoom button:hover,.tools button:not(.active):hover{background-color:#ffffff10}
+#panelControls svg{margin:0}
+#collapse span{margin-left:9px}
+#pin[aria-pressed=true]{color:var(--accent)}
+#pin{border-right:1px solid #ffffff18!important;border-radius:0!important}
+#orientation{top:76px;right:26px}
+.zoom{top:auto;bottom:15px;right:26px;transform:none}
+.zoom button{height:40px;width:40px}
+.tools{left:50%;top:auto;bottom:15px;transform:translateX(-50%)}
+.tools button.active{background-color:#f6f7fb}
+#caption{border-radius:0;top:14px;left:var(--offset);bottom:auto;max-width:45%;background:none;box-shadow:none;border:0;backdrop-filter:none;padding:0;font-size:16px;opacity:calc(1 - var(--depth)*2);transform:translateY(calc(-60px * var(--depth)))}
+#caption small{font-size:14px}
+#scale{left:var(--offset);bottom:20px;right:auto;border:0;background:none;box-shadow:none;backdrop-filter:none}
+#stage{--side:clamp(325px,25vw,390px);--offset:calc(56px + var(--side)*(1 - var(--depth)))}
+#annotations{position:absolute;inset:0;pointer-events:none;opacity:calc(1 - var(--depth)*2)}
+.callout{left:0;top:0;width:136px;height:66px;pointer-events:auto;font-size:13px;font-weight:400;text-align:left;color:#cbd2e0;line-height:1.35;padding:9px 13px;border-radius:16px}
+.callout b{display:block;color:white;font-size:18px;font-weight:550;margin-top:3px}
+.callout .dot{margin-right:7px}
+.callout:before,.callout:after{content:'';position:absolute;top:50%;left:var(--start);transform-origin:left center;transform:rotate(var(--angle));pointer-events:none}
+.callout:before{width:125.5px;height:1px;background:#ffffff9c}
+.callout:after{width:9px;height:9px;border-radius:50%;margin-top:-4px;background:white;box-shadow:0 0 0 6px #ffffff40,0 0 15px white;transform:rotate(var(--angle)) translateX(121px)}
+body.empty main{display:grid;grid-template-columns:1.3fr 1fr}
+body.empty #stage:before,body.empty #panelControls{display:none}
+body.empty #intro{max-width:730px;padding:0 38px}
+body.empty #intro h2{font-size:clamp(36px,4.35vw,78px);font-weight:550;line-height:1.02;letter-spacing:-.052em}
+body.empty #intro p{font-size:18px;max-width:550px}
+#diagram{margin:0;width:100%;max-height:38dvh;object-fit:contain;filter:drop-shadow(0 16px 32px #40609044)}
+.eyebrow{letter-spacing:.12em;font-size:12px;margin-bottom:16px}
+#importBox{border-radius:28px;padding:32px;background:var(--glass);border-color:#ffffff21;backdrop-filter:blur(30px);box-shadow:var(--shadow)}
+#importTitle{font-size:32px!important;letter-spacing:-1.2px!important}
+#dropZone{background:#090c1244;border-radius:19px;border-color:#ffffff38;padding:32px 8px}
+#choose{border-radius:30px;padding:13px 28px;background:var(--accent)}
+#workshop{padding:14px}
+#closeImport{right:20px;top:20px;padding:3px 11px;border-radius:50%}
+@media(min-width:761px){
+ body:not(.empty) aside{position:absolute;top:6px;bottom:12px;left:24px;width:clamp(325px,25vw,390px);transform:translateX(calc(-112% * var(--depth))) scale(calc(1 - .06 * var(--depth)));opacity:calc(1 - var(--depth)*1.25)}
+ .tools{left:calc(50% + (var(--side) + 28px)*.5*(1 - var(--depth)))}
+}
+@media(min-width:761px) and (max-width:1160px){
+ .tools svg,#scale,#orientation{display:none}
+ .tools{left:calc(var(--offset) - 15px);transform:none}
+ .tools button{padding:10px 8px;font-size:13px}
+ #caption{max-width:calc(100% - var(--offset) - 180px)}
+ #collapse span{display:none}
+ body.empty main{grid-template-columns:1fr 1fr}
+ body.empty #importBox{left:50%}
+}
+@media(max-width:760px){
+ header{height:62px;padding:0 12px}header strong{font-size:22px}.logo{display:block;width:26px}
+ .actions button{padding:9px}
+ main,body.empty main{display:block;height:auto}
+ #stage{height:56dvh;--offset:14px;background-color:#090c12}
+ #panelControls,#annotations,#scale{display:none}
+ #caption{font-size:13px;max-width:68%;left:14px;pointer-events:none}
+ #caption small{font-size:12px}
+ #orientation{top:4px;right:10px}
+ .tools{left:9px;bottom:10px;transform:none}
+ .tools button{font-size:12px;padding:9px 6px}
+ .zoom{bottom:10px;right:9px}
+ .zoom button{width:32px;height:32px}
+ body:not(.empty) #inspector{border-radius:20px 20px 0 0;backdrop-filter:none}
+ #importBox{padding:20px}
+ body.empty #intro{padding:20px}
+}
+@media(max-width:380px){.tools,.zoom{gap:0;padding:3px}.tools button{padding:8px 4px}.zoom button{width:29px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body>
-<header><div class="row"><i class="logo"></i><strong>Scan<b>BIM</b></strong><span class="desktop sub">/ &nbsp; ТНПЗ &nbsp; · &nbsp; КУ-2</span></div>
-<div class="row"><small id="mode" class="desktop"></small><button id="upload">↑ Загрузить облако</button><button id="ifc" class="primary" hidden title="Все экспортируемые элементы сцены, включая скрытые">↓ IFC сцены</button><button id="save" disabled>↓ JSON</button></div></header>
-<main><div id="stage"><canvas id="view"></canvas>
-<div class="tools"><button id="iso">Изометрия</button><button id="top">Сверху</button><button id="front">Спереди</button><button id="fit" title="Вписать сцену">Вписать</button></div>
+<header>
+ <div class="row">
+  <svg class="logo" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true">
+   <ellipse cx="20" cy="20" rx="11" ry="17" transform="rotate(35 20 20)"/><path d="M3 20h34" stroke="#0a0c12" stroke-width="8"/><path d="M1 20h38"/>
+  </svg>
+  <strong>Ось</strong><span class="desktop sub">КУ-2</span>
+ </div>
+ <div class="row actions">
+  <small id="mode" class="desktop"></small>
+  <button id="upload" aria-label="Загрузить облако точек"><span>Новый скан</span></button>
+  <button id="save" disabled title="Скачать видимые объекты целиком, независимо от среза">JSON</button>
+  <button id="ifc" class="primary" hidden title="Все экспортируемые элементы сцены, включая скрытые"><span>Экспорт </span>IFC</button>
+ </div>
+</header>
+<main><div id="stage"><canvas id="view" aria-label="Трёхмерная модель"></canvas>
+<div id="annotations"></div>
+<div id="panelControls">
+ <button id="pin" aria-pressed="false" title="Закрепить панель при приближении" aria-label="Закрепить панель при приближении"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3h8m-7 0v7l-4 5h14l-4-5V3m-3 12v7"/></svg></button>
+ <button id="collapse" aria-expanded="true" aria-controls="inspector"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg><span>Скрыть панель</span></button>
+</div>
+<div class="tools" role="group" aria-label="Проекция">
+ <button id="iso">Изометрия</button><button id="top">Сверху</button><button id="front">Спереди</button>
+</div>
+<svg id="orientation" viewBox="-48 -48 96 96" aria-label="Направление координатных осей">
+ <g color="#ff8f80"><line/><text>X</text></g>
+ <g color="#8cd893"><line/><text>Y</text></g>
+ <g color="#72baff"><line/><text>Z</text></g>
+</svg>
+<div class="zoom">
+ <button id="plus" aria-label="Приблизить" title="Приблизить">+</button>
+ <button id="minus" aria-label="Отдалить" title="Отдалить">−</button>
+ <button id="fit" aria-label="Вписать сцену" title="Вписать сцену"></button>
+</div>
 <div id="caption" hidden></div><div id="scale"><small id="units"></small><div id="ruler"></div></div>
-<div id="importBox" hidden>
+<div id="importBox" aria-labelledby="importTitle" role="region" hidden>
  <button id="closeImport" aria-label="Закрыть" hidden>×</button>
- <div class="eyebrow">SCANBIM &nbsp; / &nbsp; НОВЫЙ СКАН</div>
- <h1>Загрузить облако точек</h1>
+ <div class="eyebrow">Импорт</div>
+ <h1 id="importTitle">Новый скан</h1>
  <div id="offline" hidden>
   <p>Чтобы построить модель из своего файла, запустите <b>Start-ScanBIM.command</b> в папке проекта на Mac. Откроется локальное приложение. Оставьте окно терминала открытым до завершения обработки.</p>
   <a href="http://127.0.0.1:8765/?import=1" target="_blank" rel="noopener">Открыть запущенное приложение ↗</a>
@@ -119,7 +332,7 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
    <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
   </div>
   <small>Один участок до 250 м по каждой оси. Ось Z направлена вверх. Для текста — X Y Z через пробелы, без заголовка.</small>
-  <button id="workshop" class="wide gap" hidden>Тестовый цех · синтетический LAZ</button>
+  <button id="workshop" class="wide gap" hidden>Открыть тестовый цех</button>
   <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
   <a id="openBlocks" href="/blocks" target="_blank" rel="noopener" hidden>Вся площадка · просмотр по блокам ↗</a>
   <a id="openFrame" href="/frame#gaps" target="_blank" rel="noopener" hidden>Каркас · автоматический подбор станций ↗</a>
@@ -128,21 +341,26 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
  <div id="fileError" role="alert"></div>
 </div>
 <div id="busy" role="status">Загрузка модели…</div></div>
-<aside>
+<aside id="inspector">
 <section id="job" hidden>
  <div class="row"><span id="jobTitle"></span><span id="jobState" class="count"></span></div>
  <progress id="progress" max="7" value="0"></progress>
  <div id="jobStatus" role="status"></div>
  <button id="archive" class="primary wide gap" hidden>Скачать результат · ZIP</button>
 </section>
-<section id="intro" hidden><h2>Построение по точкам</h2>
-<ol><li>Проверка и фильтрация облака</li><li>Общий вид поверхностей</li><li>Поиск труб, конструкций и стенок</li><li>Разметка и проверка модели</li></ol>
-<small>Обработка идёт на этом компьютере. Скачайте результат до закрытия страницы.</small></section>
-<section><h2>Сцена</h2><select id="station" aria-label="Станция"></select>
+<section id="intro" hidden>
+ <div class="eyebrow">Лазерное сканирование</div>
+ <h2>Облако точек.<br>Модель объекта.</h2>
+ <canvas id="diagram" width="1160" height="640" aria-hidden="true"></canvas>
+ <p>Распознайте трубопроводы и конструкции, проверьте размеры в 3D и выгрузите модель в IFC.</p>
+ <small>Файлы обрабатываются на этом компьютере. Скачайте результат до закрытия страницы.</small>
+</section>
+<nav aria-label="Панель модели"><button data-panel="scene">Сцена</button><button data-panel="layerSection">Слои</button><button data-panel="objects">Объекты</button></nav>
+<section id="scene"><div id="summary"></div><h2>Сцена</h2><select id="station" aria-label="Станция"></select>
 <div id="params" hidden><div class="row gap"><span>Радиус</span><select style="width:105px" id="radius" aria-label="Радиус"><option>5</option><option selected>10</option><option>20</option><option>40</option></select><span>м</span></div>
 <label><input type="checkbox" id="group">Соседние станции</label>
 <button id="run" class="primary wide">Построить модель</button></div>
-<div class="gap sub" id="stats"></div>
+<div class="sub" id="stats"></div>
 <div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
 <section id="blocks" hidden><h2>Блоки площадки</h2><select id="tileSelect" aria-label="Блок площадки"></select>
 <button class="wide gap" id="pairBlock" hidden></button>
@@ -154,14 +372,15 @@ footer{height:36px;border-top:1px solid var(--line)}[hidden]{display:none!import
 <button class="wide gap" id="sharedBlock" hidden></button>
 <small>Выбор приближает блок и меняет список. Соседние элементы остаются видимыми.</small></section>
 <section id="layerSection"><div class="row"><h2>Слои</h2><button id="frameOnly" hidden>Только каркас</button></div><div id="connections" hidden></div><div id="inspection" class="gap" role="status" hidden></div><button id="backRoute" hidden class="wide gap"></button><div id="layers"></div>
-<div class="row gap"><span>Срез по высоте</span><small id="height"></small></div>
+<div class="row gap"><span>Срез по высоте</span><small id="height"></small><button id="resetSlice" hidden>Сбросить</button></div>
 <input type="range" min="0" max="1000" value="1000" id="slice" aria-label="Срез по высоте">
 <div class="row gap" id="pointSize" hidden><span>Размер точек</span><input type="range" min="1" max="6" value="2" id="density" aria-label="Размер точек" style="width:115px"></div></section>
-<section id="objects" hidden><div class="row"><h2>Кандидаты</h2><small id="total"></small></div>
-<button id="review" hidden class="wide gap"></button><div id="axes" hidden></div><div id="info" hidden></div><div id="items"></div></section>
+<section id="objects" hidden><div class="row"><h2>Объекты для проверки</h2><small id="total"></small></div>
+<button id="review" hidden class="wide gap"></button><div id="info" hidden></div><input type="search" id="search" aria-label="Поиск по типу или номеру объекта" placeholder="Тип или номер объекта">
+<div id="matches" class="sub" role="status"></div><div id="items"></div><div id="axes" hidden></div></section>
 <section class="sub" id="help"></section>
 </aside></main>
-<footer><span>Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span></footer>
+<footer><span class="local">Локальная обработка</span><span class="mouse">Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span></footer>
 <script>
 "use strict";
 const config=/*CONFIG*/null;
@@ -178,8 +397,10 @@ layout(location=4) in vec3 pointColor;
 layout(location=5) in vec4 patchData;
 uniform vec3 focus, rightDir, upDir, eye, color;
 uniform vec2 zoom;
+uniform float shift;
+out vec3 world;
 uniform float pointSize, highlight;
-uniform int mode;
+uniform highp int mode;
 out vec3 tint;
 out float heightZ;
 out vec2 disk;
@@ -194,8 +415,9 @@ void main(){
   p=offset+(tangent*disk.x+cross(n,tangent)*disk.y)*patchData.w*.127;
   shade=.29+.5*abs(dot(n,vec3(-.32,-.51,.79)))+.22*abs(dot(n,eye));
  }
+ world=p;
  vec3 d=p-focus;
- gl_Position=vec4(dot(d,rightDir)*zoom.x,dot(d,upDir)*zoom.y,-dot(d,eye)/800.,1.);
+ gl_Position=vec4(dot(d,rightDir)*zoom.x+shift,dot(d,upDir)*zoom.y,-dot(d,eye)/800.,1.);
  gl_PointSize=pointSize;
  heightZ=p.z;
  float h=clamp((p.z+5.)/32.,0.,1.);
@@ -210,11 +432,25 @@ void main(){
 const frag=`#version 300 es
 precision highp float;
 in vec3 tint;
+in vec3 world;
+uniform vec3 eye;
+uniform highp int mode;
 in float heightZ;
 in vec2 disk;
 uniform float clipZ;
 out vec4 outColor;
-void main(){if(heightZ>clipZ||dot(disk,disk)>1.)discard;outColor=vec4(tint,1.);}
+void main(){
+ vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+ if(heightZ>clipZ||dot(disk,disk)>1.)discard;
+ vec3 c=tint;
+ if(mode==0){
+  vec3 key=normalize(vec3(-.38,.2,1.));
+  float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+  float sheen=pow(max(0.,dot(n,normalize(key+eye))),24.);
+  c=c*(.74+.45*max(0.,dot(n,key)))+vec3(.18,.24,.31)*rim+.31*sheen;
+ }
+ outColor=vec4(c,1.);
+}
 `;
 const program=gl.createProgram();
 function shader(kind,src){
@@ -226,14 +462,14 @@ shader(gl.VERTEX_SHADER,vert);shader(gl.FRAGMENT_SHADER,frag);gl.linkProgram(pro
 if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
-const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight'].map(k=>[k,loc(k)]));
+const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight','shift'].map(k=>[k,loc(k)]));
 const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const column=(matrix,i)=>matrix.map(row=>row[i]);
 const unit=i=>[0,1,2].map(j=>+(i===j));
 const format=x=>x.toLocaleString('ru-RU');
 const types={vertical:'Крупные вертикали',horizontal:'Крупные горизонтали',context:'Рельеф скана',shell:'Цилиндр. стенка',bend:'Отвод 90°',beam:'Балка',column:'Колонна',pipe:'Труба',wall:'Вертикаль',slab:'Горизонталь',member:'Узкая грань',cloud:'Облако точек',site:'Объёмная сетка',surface:'Поверхность скана'};
-const colors={vertical:[.34,.68,.68],horizontal:[.39,.54,.67],context:[.54,.66,.74],shell:[.745,.894,.341],bend:[1,.34,.54],beam:[.39,.83,.99],column:[.77,.6,1],pipe:[1,.62,.22],wall:[.28,.75,.7],slab:[.38,.56,.73],member:[.84,.89,.97],surface:[.61,.71,.79]};
+const colors={vertical:[.45,.56,.73],horizontal:[.26,.34,.48],context:[.54,.66,.74],shell:[.29,.57,1],bend:[1,.39,.2],beam:[.84,.91,1],column:[.52,.68,.91],pipe:[1,.60,.13],wall:[.28,.75,.7],slab:[.38,.56,.73],member:[.84,.89,.97],surface:[.61,.71,.79]};
 function unpack(str,Type=Float32Array){
  const binary=atob(str),bytes=new Uint8Array(binary.length);
  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
@@ -504,11 +740,161 @@ function camera(){
  const eye=[Math.cos(angle)*Math.cos(pitch),Math.sin(angle)*Math.cos(pitch),Math.sin(pitch)];
  return {eye,rightDir:[-Math.sin(angle),Math.cos(angle),0],upDir:[-Math.cos(angle)*Math.sin(pitch),-Math.sin(angle)*Math.sin(pitch),Math.cos(pitch)]};
 }
+const icons={
+ upload:'M4 16v4h16v-4M12 15V3m-5 5 5-5 5 5',
+ save:'M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5',
+ fit:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+ iso:'M12 2 3 7v10l9 5 9-5V7L12 2M3 7l9 5 9-5m-9 5v10',
+ top:'M3 4h18v16H3zM3 9h18',
+ front:'M3 4h18v16H3zM3 15h18'
+};
+for(const [id,path] of Object.entries({...icons,ifc:icons.save})){
+ $(id).insertAdjacentHTML('afterbegin','<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>');
+}
+let orbitFrame=0;
+const desktop=matchMedia('(min-width:761px)');
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let homeSpan=0,zoomTarget=0,frame=0,manual=null,pinned=false,progress=0;
+function overviewHidden(){return desktop.matches&&progress>.96}
+function panelOffset(){
+ return desktop.matches?(1-progress)*($('inspector').offsetWidth+28):0;
+}
+function resetZoom(){
+ cancelAnimationFrame(orbitFrame);
+ cancelAnimationFrame(frame);frame=0;zoomTarget=0;manual=null;
+ renderPanel(0);
+}
+function renderPanel(value){
+ progress=value;
+ $('stage').style.setProperty('--depth',value);
+ $('inspector').style.setProperty('--depth',value);
+ const closed=overviewHidden();
+ $('inspector').inert=closed;
+ $('collapse').setAttribute('aria-expanded',!closed);
+ const label=closed?'Показать панель':'Скрыть панель';
+ if($('collapse').title!==label){
+  $('collapse').title=label;
+  $('collapse').setAttribute('aria-label',label);
+  $('collapse').querySelector('span').textContent=label;
+ }
+}
+function animateZoom(){
+ frame=0;
+ const ratio=zoomTarget?homeSpan/zoomTarget:1;
+ // Separate thresholds prevent trackpad jitter from toggling the panel.
+ const goal=!desktop.matches||pinned?0:manual??Number(ratio>(progress>.5?1.09:1.2));
+ const k=reduceMotion.matches?1:.24;
+ if(zoomTarget){
+  span+=(zoomTarget-span)*k;
+  if(Math.abs(span-zoomTarget)<span*.001)span=zoomTarget;
+ }
+ const next=progress+(goal-progress)*k;
+ renderPanel(Math.abs(next-goal)<.002?goal:next);
+ draw();
+ if((zoomTarget&&span!==zoomTarget)||progress!==goal)frame=requestAnimationFrame(animateZoom);
+ else zoomTarget=0;
+}
+function setPanel(open){
+ manual=open?0:1;
+ if(!open&&pinned)$('pin').click();
+ if(!frame)animateZoom();
+}
+function zoomBy(factor){
+ if(!data||!$('importBox').hidden)return;
+ zoomTarget=Math.max(.15,Math.min(1000,(zoomTarget||span)*factor));
+ manual=null;
+ if(!frame)animateZoom();
+}
+$('plus').onclick=()=>zoomBy(1/1.45);
+$('minus').onclick=()=>zoomBy(1.45);
+$('pin').onclick=()=>{
+ pinned=!pinned;
+ $('pin').setAttribute('aria-pressed',pinned);
+ $('pin').title=pinned?'Открепить панель':'Закрепить панель при приближении';
+ $('pin').setAttribute('aria-label',$('pin').title);
+ if(pinned)setPanel(true);
+};
+$('collapse').onclick=()=>setPanel(progress>.5);
+desktop.addEventListener('change',()=>{if(data)fit()});
+let labels=[];
+function buildAnnotations(){
+ labels=[];$('annotations').replaceChildren();
+ for(const kind of ['pipe','shell','beam','column']){
+  const obj=data.objects.find(o=>o.type===kind&&o.center&&(o.radius||o.length));
+  if(!obj)continue;
+  const label=document.createElement('button');
+  label.className='callout';
+  label.innerHTML='<i class="dot '+kind+'"></i>'+(kind==='shell'?'Стенка':types[kind])+' № '+obj.id+'<b>'+
+   (obj.radius?'Ø '+Math.round(obj.radius*2000)+' мм':obj.length.toFixed(2).replace('.',',')+' м')+'</b>';
+  label.onclick=()=>{select(obj.id);$('info').scrollIntoView({block:'nearest'})};
+  $('annotations').append(label);labels.push({obj,label});
+  if(labels.length===2)break;
+ }
+}
+function placeAnnotations(shift){
+ const {rightDir,upDir}=camera(),w=canvas.clientWidth,h=canvas.clientHeight;
+ const occupied=[];
+ for(const {obj,label} of labels){
+  const d=add(obj.center,mul(focus,-1));
+  const x=w*(1+shift)/2+dot(d,rightDir)*h/span,y=h/2-dot(d,upDir)*h/span;
+  const right=x>w*(1+shift)/2;
+  const dx=right?95:-95,dy=y<h*.55?-82:82;
+  const left=x+dx-(right?0:136),top=y+dy-33;
+  label.hidden=!desktop.matches||progress>.48||!!route||!layers[layerOf(obj)]||hidden.has(obj.id)||obj.center[2]>clipZ||
+   left<w*shift+15||left>w-152||top<60||top>h-148||occupied.some(([a,b])=>Math.abs(a-left)<144&&Math.abs(b-top)<80);
+  if(label.hidden)continue;
+  occupied.push([left,top]);
+  label.style.transform='translate('+left+'px,'+top+'px)';
+  label.style.setProperty('--start',right?'0%':'100%');
+  label.style.setProperty('--angle',Math.atan2(-dy,-dx)+'rad');
+ }
+}
+let previousOrientation=[];
+function updateOrientation(){
+ if(previousOrientation[0]===angle&&previousOrientation[1]===pitch)return;
+ previousOrientation=[angle,pitch];
+ const {rightDir,upDir}=camera();
+ [...$('orientation').children].forEach((group,i)=>{
+  const x=rightDir[i],y=-upDir[i];
+  const [line,text]=group.children;
+  line.setAttribute('x2',x*27);line.setAttribute('y2',y*27);
+  text.setAttribute('x',x*38);text.setAttribute('y',y*38);
+ });
+ for(const [id,a,p] of [['iso',.61,.55],['top',-Math.PI/2,Math.PI/2],['front',-Math.PI/2,0]]){
+  const active=angle===a&&pitch===p;
+  $(id).classList.toggle('active',active);
+  $(id).setAttribute('aria-pressed',active);
+ }
+}
+for(const button of document.querySelectorAll('nav button')){
+ button.onclick=()=>{
+  const panel=$(button.dataset.panel);
+  panel.scrollIntoView({block:'start'});
+  if(panel===$('objects'))$('search').focus();
+ };
+}
+function filterObjects(){
+ const query=$('search').value.trim().toLowerCase();
+ const number=/^#?\d+$/.test(query)?query.replace('#',''):null;
+ let count=0;
+ for(const row of $('items').children){
+  row.hidden=!!query&&(number?row.dataset.id!==number:!row.textContent.toLowerCase().includes(query));
+  if(!row.hidden)count++;
+  row.classList.toggle('active',Number(row.dataset.id)===selected);
+ }
+ $('matches').textContent=count?(query?'Найдено: '+format(count):''):(query?'Нет совпадений. Проверьте запрос и видимость слоёв.':'Включите слой с объектами или выберите режим «Модель».');
+}
+$('search').oninput=filterObjects;
 function draw(pick=false){
  if(!data)return;
+ if(!pick)updateOrientation();
  const dpr=Math.min(devicePixelRatio,2);
  const w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ if(!w||!h)return;
+ const shift=panelOffset()/canvas.clientWidth;
+ gl.uniform1f(U.shift,shift);
+ if(!pick)placeAnnotations(shift);
  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  for(const [k,v] of Object.entries(camera()))gl.uniform3fv(U[k],v);
  gl.uniform3fv(U.focus,focus);gl.uniform2f(U.zoom,2*h/w/span,2/span);
@@ -577,10 +963,14 @@ function fit(){
  }
  focus=add(mul(rightDir,(max[0]+min[0])/2),mul(upDir,(max[1]+min[1])/2));
  focus=add(focus,mul(eye,(near+far)/2));
- span=1.09*Math.max(.5,max[1]-min[1],(max[0]-min[0])*canvas.clientHeight/canvas.clientWidth);
+ resetZoom();
+ const available=Math.max(1,canvas.clientWidth-panelOffset());
+ span=Math.max(.5,(max[1]-min[1])*1.34,(max[0]-min[0])*1.18*canvas.clientHeight/available);
+ homeSpan=span;
  zmin=min[2]-1;zmax=max[2]+1;cut();
 }
 function cut(){
+ $('resetSlice').hidden=$('slice').value==='1000';
  clipZ=zmin+(zmax-zmin)*$('slice').value/1000;
  $('height').textContent=$('slice').value==='1000'?'Без среза':(clipZ+data.origin[2]).toFixed(2)+' м';
  draw();
@@ -696,7 +1086,7 @@ function axisOverview(){
   btn.onclick=()=>{
    focus=[...parts[0].center];focus[2]=(start+end)/2;
    span=(end-start)*1.18;pitch=.12;
-   $('slice').value=1000;cut();select(parts[0].id);
+   $('slice').value=1000;cut();select(parts[0].id);$('info').scrollIntoView({block:'nearest'});
   };
   panel.append(btn);
  }
@@ -1018,6 +1408,7 @@ $('backRoute').onclick=()=>{
 };
 function select(id){
  selected=id;
+ if(id&&desktop.matches&&progress>0)setPanel(true);
  const o=data.objects.find(x=>x.id===id);
  $('info').hidden=!o;
  document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('active',+b.dataset.id===id));
@@ -1184,8 +1575,12 @@ function list(){
   const btn=document.createElement('button');btn.dataset.id=o.id;
   const dim=o.profile==='I'?o.length.toFixed(2)+' м':['pipe','bend','shell'].includes(o.type)?'Ø '+Math.round(o.radius*2000)+' мм':o.area.toFixed(2)+' м²';
   btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(hidden.has(o.id)?'Скрыт':dim)+'</span>';
-  btn.onclick=()=>select(o.id);$('items').append(btn);
+  btn.onclick=()=>{
+   select(o.id);
+   $('info').scrollIntoView({block:'nearest'});
+  };$('items').append(btn);
  }
+ filterObjects();
 }
 function previewStations(scans,reports){
  const legend=$('stationsLegend');
@@ -1217,13 +1612,17 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  for(const obj of drawables){gl.deleteVertexArray(obj.vao);obj.buffers.forEach(b=>gl.deleteBuffer(b))}
  route=null;reviewCursor={};$('inspection').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;$('backRoute').hidden=true;
  data=scene;
+ if(!keepCamera)resetZoom();
+ $('summary').textContent='Параметры сцены';
+ buildAnnotations();
+ if(!keepCamera)$('search').value='';
  blockControls(data.tiling);
  const ifc=$('ifc'),encoded=uploadedIfc||config.ifc?.[data.name];
  ifc.hidden=!encoded;
  ifc.onclick=()=>{
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([unpack(encoded,Uint8Array)],{type:'application/x-step'}));
-  link.download=data.tiling?'ScanBIM-Site.ifc':'ScanBIM-'+data.name+'.ifc';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+  link.download=data.tiling?'Ось-Site.ifc':'Ось-'+data.name+'.ifc';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
  };
  drawables=[];hidden.clear();selected=null;
  const site=data.name==='site',building=data.name==='building';
@@ -1345,15 +1744,19 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   frameButton.onclick=()=>{resetPreset();toggleFrame()};
  }
  $('caption').hidden=false;
- const title=data.tiling?'ScanBIM · Площадка по блокам':run?.source==='Sample-workshop'?'Тестовый цех · синтетический LAZ':run?'ScanBIM · Трек 1':data.raw?'ScanBIM · XYZ':building?'КУ-2 · Участок S095':site?'КУ-2 · Общий вид':data.stations.join(' + ');
+ const title=data.tiling?'Ось · Площадка по блокам':run?.source==='Sample-workshop'?'Синтетический скан · LAZ':run?'Ось · Трек 1':data.raw?'Ось · XYZ':building?'КУ-2 · Участок S095':site?'КУ-2 · Общий вид':data.stations.join(' + ');
  const summary=data.tiling?data.tiling.tiles.length+' блоков · '+format(data.sampled)+' точек в выборке':run?.registration?'Сканов · '+run.registration.length+(contextLabel(run.steelRefinement?.context)?' + '+contextLabel(run.steelRefinement.context)+' для каркаса':'')+' / '+format(run.filtered)+' точек после фильтра':data.raw?format(data.sampled)+' точек':site?data.stations.length+' из '+config.total+' станций':building?data.stations.length+' станций · 17 × 15 × 21,6 м':'Радиус '+data.radius+' м · '+format(data.sampled)+' точек';
- document.querySelector('header .sub').textContent=data.raw?'/   Облако точек':'/   КУ-2';
+ document.querySelector('header .sub').textContent=run?.source==='Sample-workshop'?'Тестовый цех':data.raw?'Облако точек':'КУ-2';
  $('caption').innerHTML='<b>'+title+'</b><br><small></small>';
  $('caption').querySelector('small').textContent=summary;
  $('stats').textContent='Записей XYZ · '+format(data.records)+'  /  В выборке · '+format(data.sampled);
  if(run){
   const elapsed=Object.entries(run.seconds).reduce((s,[key,v])=>key==='Автономный просмотр'?s:s+v,0).toFixed(2);
-  $('stats').textContent='До фильтра · '+format(run.sampled)+'  /  После · '+format(run.filtered)+'  /  '+(encoded?'До IFC':'Обработка')+' · '+elapsed+' с';
+  $('stats').replaceChildren();
+  for(const [label,value] of [['До фильтра',format(run.sampled)],['После фильтра',format(run.filtered)],[encoded?'До экспорта IFC':'Обработка',elapsed.replace('.',',')+' с']]){
+   const row=document.createElement('div'),num=document.createElement('b');
+   num.textContent=value;row.append(label,num);$('stats').append(row);
+  }
  }
  if(data.tiling){
   const t=data.tiling;
@@ -1361,6 +1764,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  }
  $('coords').textContent='Начало XYZ · '+data.origin.map(x=>x.toFixed(2)).join('  /  ')+' м';
  $('mode').textContent=data.neural?'Геометрия + cVAE':'Геометрия';
+ document.querySelector('[data-panel=objects]').hidden=!data.objects.length;
  $('objects').hidden=!data.objects.length;$('total').textContent=format(data.objects.length)+' всего';
  $('help').textContent=site?'Серая оболочка приблизительно показывает форму площадки по плотности сканов. Отключите её, чтобы осмотреть распознанные элементы.':
  (frameButton.hidden?'':'Балки и колонны показаны по видимым участкам двутавров. Толщина полок и стенки условная. ')+
@@ -1424,7 +1828,7 @@ function save(){
  if(surface&&layers.surface)result.surface={...surface,encoding:'base64 LE uint16 XYZ + light, XYZ * scale + surface.origin, LE uint32 triangle indices'};
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
- link.download='ScanBIM-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+ link.download='Ось-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 function pick(e){
  if(!data||!data.objects.length)return;
@@ -1441,6 +1845,7 @@ function emptyState(empty){
  $('intro').hidden=!empty;
 }
 function chooseCloud(){
+ if(data&&overviewHidden())setPanel(true);
  $('fileError').textContent='';
  $('importBox').hidden=false;
  $('closeImport').hidden=!data;
@@ -1451,8 +1856,19 @@ function chooseCloud(){
  $('openReview').hidden=!config.review;
  $('openBlocks').hidden=!config.siteReview;
  $('openFrame').hidden=!config.frameReview;
+ if(data) $('closeImport').focus();
 }
-$('closeImport').onclick=()=>$('importBox').hidden=true;
+$('closeImport').onclick=()=>{
+ $('importBox').hidden=true;
+ $('upload').focus();
+};
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ if(overviewHidden()&&$('importBox').hidden){setPanel(true);return}
+ if(!$('importBox').hidden){
+  if(!$('closeImport').hidden)$('closeImport').click();
+ }else if(e.target!==$('search')&&selected)select(null);
+});
 $('upload').onclick=chooseCloud;
 $('choose').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=()=>{
@@ -1505,7 +1921,7 @@ function importEvent(msg,filename){
   $('archive').onclick=()=>{
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([unpack(msg.archive,Uint8Array)],{type:'application/zip'}));
-   link.download='ScanBIM-'+filename.replace(/\.[^.]*$/,'')+'.zip';
+   link.download='Ось-'+filename.replace(/\.[^.]*$/,'')+'.zip';
    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
   };
   $('progress').hidden=true;
@@ -1536,7 +1952,6 @@ async function importCloud(file,preset='example'){
  controls.forEach(k=>$(k).disabled=true);
  $('importBox').hidden=true;
  $('busy').hidden=true;
- $('intro').hidden=true;
  $('job').hidden=false;
  $('jobTitle').textContent=filename;
  $('jobState').textContent='0 / 7';$('jobStatus').textContent='Подготовка файла…';
@@ -1589,6 +2004,7 @@ let drag=null;
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
  if(!data)return;
+ cancelAnimationFrame(orbitFrame);
  canvas.setPointerCapture(e.pointerId);
  drag={x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey,moved:0};
 };
@@ -1606,12 +2022,28 @@ canvas.onpointerup=e=>{if(drag&&drag.moved<4&&!drag.pan)pick(e);drag=null};
 canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{
  e.preventDefault();if(!data)return;
- span=Math.min(1000,Math.max(.15,span*Math.exp(e.deltaY*.0015)));draw();
+ zoomBy(Math.exp(Math.max(-.6,Math.min(.6,e.deltaY*(e.deltaMode===1?16:1)*.0015))));
 };
-$('iso').onclick=()=>{angle=.61;pitch=.55;draw()};
-$('top').onclick=()=>{angle=-Math.PI/2;pitch=Math.PI/2;draw()};
-$('front').onclick=()=>{angle=-Math.PI/2;pitch=0;draw()};
+function orbitTo(a,p){
+ if(!data)return;
+ cancelAnimationFrame(orbitFrame);
+ const from=angle,startPitch=pitch,start=performance.now();
+ const delta=Math.atan2(Math.sin(a-from),Math.cos(a-from));
+ function move(now){
+  const t=reduceMotion.matches?1:Math.min(1,(now-start)/490);
+  const u=t*t*(3-2*t);
+  angle=t===1?a:from+delta*u;
+  pitch=t===1?p:startPitch+(p-startPitch)*u;
+  draw();
+  if(t<1)orbitFrame=requestAnimationFrame(move);
+ }
+ move(start);
+}
+$('iso').onclick=()=>orbitTo(.61,.55);
+$('top').onclick=()=>orbitTo(-Math.PI/2,Math.PI/2);
+$('front').onclick=()=>orbitTo(-Math.PI/2,0);
 $('fit').onclick=()=>{if(data)fit()};
+$('resetSlice').onclick=()=>{$('slice').value=1000;cut()};
 $('slice').oninput=()=>{if(data)cut()};
 $('density').oninput=()=>draw();
 $('save').onclick=save;
@@ -1621,7 +2053,61 @@ $('station').onchange=()=>{
  $('params').hidden=overview||!!config.scenes;
  load();
 };
-window.addEventListener('resize',()=>draw());
+new ResizeObserver(()=>draw()).observe(canvas);
+// Schematic point cloud of a pipe rack, independent of the loaded scan.
+function drawDiagram(){
+ const ctx=$('diagram').getContext('2d');
+ ctx.scale(2,2);
+ const cloud=[];
+ function point(x,y,z,color,size=1){
+  cloud.push([x,y,z,color,size]);
+ }
+ const steel='#aecfffad',pipe='#ffad54ef';
+ for(let x=-144;x<=144;x+=72){
+  for(const y of [-65,65]){
+   for(let z=-68;z<=4;z+=2)for(const d of [-4,0,4])point(x+d,y,z,steel);
+   for(let d=-9;d<=9;d+=2)for(const t of [-8,8])point(x+d,y+t,-68,steel);
+  }
+  for(let y=-72;y<=72;y+=2)for(const z of [-3,0,3])point(x,y,z,steel);
+ }
+ for(const y of [-65,65])for(let x=-144;x<=144;x+=2)point(x,y,-14,steel);
+ for(const y of [-42,0,42]){
+  const r=y===0?15:10;
+  for(let x=-185;x<=175;x+=2){
+   const radius=[-121,-115,89,95].includes(x)?r+6:r;
+   for(let a=0;a<6.28;a+=.17){
+    point(x,y+radius*Math.sin(a),r+4+radius*Math.cos(a),y===0?pipe:steel);
+   }
+  }
+  for(let t=0;t<=Math.PI/2;t+=.052){
+   for(let a=0;a<6.28;a+=.17){
+    const b=32-r*Math.cos(a);
+    point(-185-b*Math.sin(t),y+r*Math.sin(a),r+36-b*Math.cos(t),y===0?pipe:steel);
+   }
+  }
+  for(let z=r+36;z<=83;z+=2)for(let a=0;a<6.28;a+=.17)
+   point(-217+r*Math.cos(a),y+r*Math.sin(a),z,y===0?pipe:steel);
+ }
+ let aim=0,rotation=0;
+ document.addEventListener('pointermove',e=>{aim=(e.clientX/innerWidth-.5)*.54});
+ let last=-100;
+ function paint(t){
+  if(!$('stage').classList.contains('empty'))return;
+  if(t-last<32){requestAnimationFrame(paint);return}
+  last=t;
+  rotation+=((reduceMotion.matches?0:aim)-rotation)*.09;
+  const a=.63+rotation,c=Math.cos(a),s=Math.sin(a);
+  ctx.clearRect(0,0,580,320);
+  const scan=reduceMotion.matches?300:(t*.064)%780-90;
+  for(const [x,y,z,color,size] of cloud){
+   const u=312+(x*c-y*s)*1.23,v=168+(x*s+y*c)*.43-z*.84;
+   ctx.fillStyle=Math.abs(u-scan)<3?'#fff':color;
+   ctx.fillRect(u,v,size,size);
+  }
+  if(!reduceMotion.matches)requestAnimationFrame(paint);
+ }
+ paint(0);
+}
 const startImport=config.local&&(new URLSearchParams(location.search).has('import')||!Object.keys(config.stations).length);
 if(config.local){
  const prompt=new Option('Выбрать станцию проекта…','');prompt.disabled=true;
@@ -1634,13 +2120,13 @@ for(const n of names){
  const title=config.scenes?config.scenes[n].stations.join(' + '):n+' · '+format(config.stations[n])+' точек';
  $('station').add(new Option(title,n));
 }
-if(config.local&&!Object.keys(config.stations).length){
+if((config.local&&!Object.keys(config.stations).length)||(config.scenes&&$('station').length===1)){
  $('station').hidden=true;$('station').previousElementSibling.hidden=true;
 }
 if(startImport){
  $('station').value='';
- document.querySelector('header .sub').textContent='/   Импорт точек';
- emptyState(true);$('busy').hidden=true;chooseCloud();
+ document.querySelector('header .sub').textContent='Сканирование и BIM';
+ emptyState(true);drawDiagram();$('busy').hidden=true;chooseCloud();
 }else{
  if(config.local)$('station').selectedIndex=1;
  load();
