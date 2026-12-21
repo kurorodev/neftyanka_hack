@@ -278,6 +278,147 @@ body.empty #intro p{font-size:18px;max-width:550px}
 }
 @media(max-width:380px){.tools,.zoom{gap:0;padding:3px}.tools button{padding:8px 4px}.zoom button{width:29px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Workspace panels and contextual controls */
+body{font-size:15px}
+body:not(.empty) .inactive,body.empty :is(#checks,#home,#statusBar),body.empty #actions3d{display:none}
+nav{display:grid;grid-template-columns:repeat(2,1fr);padding:7px;gap:3px}
+nav button{font-size:14px;padding:8px 4px}
+nav button[aria-pressed=true]{color:white;background:#ffffff17}
+#inspector{scrollbar-width:thin;scroll-padding-top:96px}
+body:not(.empty) #inspector{scrollbar-width:thin}
+#inspector section{border:0}
+#totals{color:#ffb574;font-weight:550;margin-top:12px}
+#actions3d button{flex:1}
+#compare{background:#ff994c;color:#201207;font-weight:650}
+#items{max-height:none;overflow:visible}
+#items button{font-size:15px}
+#checks h2,#downloads h2{font-size:21px}
+#help{line-height:1.55}
+#glassLabel{padding-top:12px;border-top:1px solid var(--line)}
+#info,#tour,#downloads,#stopTool,#statusBar button,#home{background:var(--glass);color:var(--ink);border:1px solid #ffffff24;box-shadow:var(--shadow);backdrop-filter:blur(20px)}
+#info{position:absolute;z-index:2;right:22px;top:82px;width:min(310px,28vw);margin:0;max-height:calc(100% - 165px);overflow:auto;font-size:15px;border-radius:20px;animation:appear .24s ease-out}
+#info .row{flex-wrap:wrap}
+#info .row button{flex:auto;padding:8px;font-size:14px}
+@keyframes appear{from{opacity:0;transform:translateY(8px)}}
+.dismiss{float:right;padding:0 9px;font-size:21px}
+#downloads{width:min(420px,95vw);padding:24px;border-radius:20px;max-height:94dvh;overflow:auto;background:#1a202b}
+#downloads::backdrop{background:#03050bc4}
+#downloads p{margin:8px 0;color:#d5dbe7}
+#excluded summary{cursor:pointer;color:var(--accent)}
+#excluded div{max-height:25vh;overflow:auto;font-size:14px}
+#statusBar{position:absolute;top:12px;left:var(--offset);max-width:calc(100% - var(--offset) - 290px);display:flex;flex-wrap:wrap;gap:5px;z-index:1}
+#statusBar button,#home{border-radius:24px;padding:9px 13px;font-size:14px}
+#statusBar button{color:#ffcb98}
+#stage:has(#statusBar button:not([hidden])) #caption,#stage:has(#info:not([hidden])) :is(#orientation,#annotations){display:none}
+#home{position:absolute;bottom:20px;left:var(--offset)}
+#scale{bottom:76px}
+#undo,#contrast{font-size:20px;line-height:1;padding:10px}
+#contrast[aria-pressed=true]{background:white;color:black}
+#fileError:empty{display:none}
+#fileError{padding:8px;text-align:center}
+#importBox{z-index:6}
+.importing #stage:after{content:'';position:absolute;inset:0;background:#060813a8;z-index:5}
+#splitPane,#markers{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#splitPane:before{content:'';position:absolute;top:0;bottom:0;left:var(--pos);width:2px;background:#fff9}
+#splitPane span{position:absolute;top:20px;left:20px;background:#0b0e19cf;border-radius:12px;padding:7px 14px}
+#splitPane span+span{left:auto;right:20px}
+#divider{position:absolute;top:50%;left:0;transform:translateY(-50%);pointer-events:auto;appearance:none;background:transparent;height:44px;touch-action:none;cursor:ew-resize}
+#divider::-webkit-slider-thumb{appearance:none;width:40px;height:40px;border:12px solid #fff;background:#232832;border-radius:50%;box-shadow:0 2px 15px #0008}
+#markers line,#markers circle{stroke:#fff;stroke-width:2;fill:#ff994c}
+#markers{filter:drop-shadow(0 1px 3px #000)}
+#stopTool{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);padding:13px 20px;max-width:95%;width:max-content;border-radius:28px}
+[data-tool] :is(#inspector,#caption,#panelControls,#annotations,#info,#statusBar,#home,.tools,#orientation,#scale,header .actions),
+.presenting :is(header,footer,#inspector,#stage>:not(#view,#tour)){display:none!important}
+[data-tool=measure] #view{cursor:crosshair}
+.presenting main,.presenting #stage{height:100dvh}
+#tour{position:absolute;left:3vw;bottom:4vh;width:min(355px,94vw);padding:20px;border-radius:22px}
+#tour small{color:#ffc184;font-size:16px}
+#tour h2{font-size:25px;margin-top:4px}
+#tour p{font-size:17px;margin:6px 0 16px}
+#tour button{padding:9px 14px}
+body.contrast{--muted:#e4ebff;--line:#77859d;--glass:#101621;font-size:17px}
+.contrast :is(small,.sub,#items button,#stages button,#stats,nav button,#info){font-size:16px}
+.contrast button,.contrast select{border:1px solid #8b95a9}
+.contrast #view{filter:contrast(1.16)}
+@media(max-width:1190px){
+ #mode,.offlineTag{display:none}
+ .actions button{padding:10px 12px}
+ #panelControls{right:12px}
+ #collapse span{display:none}
+ #statusBar{max-width:calc(100% - var(--offset) - 175px)}
+ #home{bottom:78px;left:auto;right:18px}
+ #scale{display:none}
+}
+@media(min-width:761px) and (max-width:1000px){
+ .zoom{bottom:12px;right:10px}
+ .tools{left:calc(var(--offset) - 20px);bottom:12px}
+ .tools button{padding:10px 6px}
+ #info{width:285px}
+ #stage:has(#info:not([hidden])) #caption{display:none}
+}
+@media(max-width:760px){
+ .offlineTag,header #contrast,.actions svg:not(#upload svg),header .logo{display:none}
+ .actions button{padding:8px 9px;font-size:13px}
+ #upload svg{display:inline}
+ #inspector nav{display:flex;padding:5px 3px}
+ body.empty #inspector nav{display:none}
+ nav button{font-size:13px;padding:9px 2px}
+ #home{bottom:auto;right:8px;top:9px;font-size:12px}
+ #orientation{display:none}
+ #caption{max-width:54%}
+ #statusBar{left:8px;max-width:calc(100% - 132px);top:9px}
+ #statusBar button{padding:7px 10px;font-size:12px}
+ #info{position:relative;inset:auto;width:auto;max-height:none;padding:14px;z-index:0;scroll-margin-top:0}
+ #info button.wide{padding:7px}
+ #info .gap{margin-top:5px}
+ [data-tool] #info,.presenting #info{display:none}
+ [data-tool] #stage{height:calc(100dvh - 62px)}
+ [data-tool] .zoom{bottom:94px}
+ #stopTool{padding:10px;font-size:13px}
+ #tour{padding:12px;bottom:12px}
+ #tour h2{font-size:19px}
+ #tour p{font-size:14px}
+}
+@media(max-width:900px){[data-tool] .zoom{bottom:86px}}
+@media(prefers-reduced-motion:reduce){#info{animation:none}}
+#info .dimensions{font-size:16px;margin-top:8px}
+#info .evidence{color:var(--muted);font-size:14px;margin:9px 0}
+#info .evidence b{float:right;color:var(--ink)}
+#info progress{width:100%;height:6px;display:block;margin:6px 0}
+#info #compareDetail{background:#ff994c14;color:#ffbe87;border-color:#ff994c45}
+#info .wide{padding:7px;margin-top:7px}
+#info .dismiss{position:sticky;top:0;background:#252e3b}
+#info>.wide+div{margin-top:9px;font-size:14px}
+#stage:has(#info:not([hidden])) #home{left:var(--offset);bottom:20px;right:auto}
+@media(min-width:761px) and (max-width:1190px){
+ #stage:has(#info:not([hidden])) #home{display:none}
+}
+@media(max-height:500px) and (min-width:761px){
+ #info{top:0;bottom:0;max-height:100%;right:5px}
+ #stage:has(#info:not([hidden])) :is(#panelControls,.zoom){display:none}
+}
+@media(max-width:760px){
+ #statusBar:has(button:not([hidden])){max-width:calc(100% - 18px)}
+ #stage:has(#statusBar button:not([hidden])) #home{display:none}
+ .contrast nav button{font-size:13px}
+}
+#help summary{font-size:15px;cursor:pointer;margin-bottom:8px;color:var(--ink)}
+#stopTool:focus:not(:focus-visible){outline:0}
+#stage:has(#info:not([hidden])) #scale{display:none}
+@media(min-width:761px) and (max-width:920px){
+ body:not(.empty) #inspector{width:292px}
+ #stage{--side:292px}
+}
+@media(max-width:760px){
+ [data-tool] main{height:calc(100dvh - 62px)}
+ [data-tool] #stopTool{z-index:3}
+ #info{scroll-margin:0}
+ body.empty #stage:has(#importBox[hidden]){min-height:0}
+}
+@media(min-width:761px) and (max-height:520px){
+ #stage:has(#info:not([hidden])) #statusBar{max-width:calc(100% - var(--offset) - 235px)}
+ #stage:has(#info:not([hidden])) #statusBar button{font-size:12px;padding:6px}
+}
 </style></head>
 <body>
 <header>
@@ -289,14 +430,41 @@ body.empty #intro p{font-size:18px;max-width:550px}
  </div>
  <div class="row actions">
   <small id="mode" class="desktop"></small>
+  <button id="contrast" aria-pressed="false" aria-label="Повышенный контраст" title="Повышенный контраст">◐</button>
   <button id="upload" aria-label="Загрузить облако точек"><span>Новый скан</span></button>
-  <button id="save" disabled title="Скачать видимые объекты целиком, независимо от среза">JSON</button>
-  <button id="ifc" class="primary" hidden title="Все экспортируемые элементы сцены, включая скрытые"><span>Экспорт </span>IFC</button>
+  <button id="present" disabled>Показ</button>
+  <button id="export" class="primary" disabled>Экспорт</button>
  </div>
 </header>
+<dialog id="downloads" aria-labelledby="outTitle">
+ <form method="dialog"><button class="dismiss" aria-label="Закрыть">×</button></form>
+ <h2 id="outTitle">Экспорт</h2>
+ <button id="ifc" class="primary wide gap" hidden>IFC</button>
+ <p id="ifcNote"></p><details id="excluded"><summary></summary><div></div></details>
+ <button id="save" class="wide gap" disabled>JSON</button>
+ <p id="jsonNote"></p>
+ <small>Срез и поиск не меняют состав файлов. Размеры и назначение элементов требуют инженерной проверки.</small>
+</dialog>
 <main><div id="stage"><canvas id="view" aria-label="Трёхмерная модель"></canvas>
 <div id="annotations"></div>
+<div id="statusBar">
+ <button id="backRoute" hidden></button>
+ <button id="sliceNotice" hidden></button>
+ <button id="undoView" hidden>↶ Вернуть вид</button>
+</div>
+<div id="splitPane" hidden>
+ <span>Скан</span><span>Модель</span>
+ <input id="divider" aria-label="Граница скана и модели" type="range" min="0" max="100" value="50">
+</div>
+<svg id="markers" hidden><line/><circle r="5"/><circle r="5"/></svg>
+<button id="stopTool" hidden></button>
+<div id="tour" hidden>
+ <div><small id="step"></small><h2 id="stepTitle"></h2><p id="stepText"></p></div>
+ <div class="row"><button id="prev" aria-label="Назад">←</button><button id="next" class="primary">Далее</button><button id="leave">Выйти</button></div>
+</div>
+<div id="info" hidden></div>
 <div id="panelControls">
+ <button id="undo" disabled aria-label="Предыдущий ракурс" title="Предыдущий ракурс">↶</button>
  <button id="pin" aria-pressed="false" title="Закрепить панель при приближении" aria-label="Закрепить панель при приближении"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3h8m-7 0v7l-4 5h14l-4-5V3m-3 12v7"/></svg></button>
  <button id="collapse" aria-expanded="true" aria-controls="inspector"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M9 4v16"/></svg><span>Скрыть панель</span></button>
 </div>
@@ -313,13 +481,15 @@ body.empty #intro p{font-size:18px;max-width:550px}
  <button id="minus" aria-label="Отдалить" title="Отдалить">−</button>
  <button id="fit" aria-label="Вписать сцену" title="Вписать сцену"></button>
 </div>
-<div id="caption" hidden></div><div id="scale"><small id="units"></small><div id="ruler"></div></div>
+<button id="home">Исходный вид</button><div id="caption" hidden></div><div id="scale"><small id="units"></small><div id="ruler"></div></div>
 <div id="importBox" aria-labelledby="importTitle" role="region" hidden>
  <button id="closeImport" aria-label="Закрыть" hidden>×</button>
  <div class="eyebrow">Импорт</div>
  <h1 id="importTitle">Новый скан</h1>
  <div id="offline" hidden>
-  <p>Чтобы построить модель из своего файла, запустите <b>Start-ScanBIM.command</b> в папке проекта на Mac. Откроется локальное приложение. Оставьте окно терминала открытым до завершения обработки.</p>
+  <p>Это автономная копия. Для загрузки файла запустите приложение из папки проекта с установленными зависимостями.</p>
+  <p>macOS и Linux<br><code>.venv/bin/python app.py --open</code></p>
+  <p>Windows<br><code>.venv\Scripts\python.exe app.py --open</code></p>
   <a href="http://127.0.0.1:8765/?import=1" target="_blank" rel="noopener">Открыть запущенное приложение ↗</a>
  </div>
  <div id="online" hidden>
@@ -327,7 +497,7 @@ body.empty #intro p{font-size:18px;max-width:550px}
   <input type="file" id="fileIn" accept=".las,.laz,.ply,.xyz,.txt" hidden>
   <div id="dropZone">
    <svg width="44" height="38" viewBox="0 0 44 38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 24V4m-7 7 7-7 7 7M7 22v8q0 3 3 3h24q3 0 3-3v-8"/><path opacity=".5" stroke-dasharray="1 4" d="M5 14h8m18 0h8M3 18h13m12 0h13"/></svg>
-   <button id="choose" class="primary">Выбрать файл</button>
+   <div id="fileError" role="alert" tabindex="-1"></div><button id="choose" class="primary">Выбрать файл</button>
    <span>или перетащите его сюда</span>
    <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
   </div>
@@ -338,7 +508,7 @@ body.empty #intro p{font-size:18px;max-width:550px}
   <a id="openFrame" href="/frame#gaps" target="_blank" rel="noopener" hidden>Каркас · автоматический подбор станций ↗</a>
   <a id="openReview" href="/review" target="_blank" rel="noopener" hidden>Участок S095 · каркас, плоскости и трубы ↗</a>
  </div>
- <div id="fileError" role="alert"></div>
+
 </div>
 <div id="busy" role="status">Загрузка модели…</div></div>
 <aside id="inspector">
@@ -355,12 +525,14 @@ body.empty #intro p{font-size:18px;max-width:550px}
  <p>Распознайте трубопроводы и конструкции, проверьте размеры в 3D и выгрузите модель в IFC.</p>
  <small>Файлы обрабатываются на этом компьютере. Скачайте результат до закрытия страницы.</small>
 </section>
-<nav aria-label="Панель модели"><button data-panel="scene">Сцена</button><button data-panel="layerSection">Слои</button><button data-panel="objects">Объекты</button></nav>
+<nav aria-label="Панель модели"><button data-panel="scene">Обзор</button><button data-panel="layerSection">Слои</button><button data-panel="objects">Объекты</button><button data-panel="checks">Проверка</button></nav>
 <section id="scene"><div id="summary"></div><h2>Сцена</h2><select id="station" aria-label="Станция"></select>
 <div id="params" hidden><div class="row gap"><span>Радиус</span><select style="width:105px" id="radius" aria-label="Радиус"><option>5</option><option selected>10</option><option>20</option><option>40</option></select><span>м</span></div>
 <label><input type="checkbox" id="group">Соседние станции</label>
 <button id="run" class="primary wide">Построить модель</button></div>
 <div class="sub" id="stats"></div>
+<div class="row" id="totals"></div>
+<div class="row gap" id="actions3d"><button id="compare">Сравнить</button><button id="measure">Измерить</button></div>
 <div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
 <section id="blocks" hidden><h2>Блоки площадки</h2><select id="tileSelect" aria-label="Блок площадки"></select>
 <button class="wide gap" id="pairBlock" hidden></button>
@@ -371,13 +543,19 @@ body.empty #intro p{font-size:18px;max-width:550px}
 <button class="wide gap" id="steelBlock" hidden></button>
 <button class="wide gap" id="sharedBlock" hidden></button>
 <small>Выбор приближает блок и меняет список. Соседние элементы остаются видимыми.</small></section>
-<section id="layerSection"><div class="row"><h2>Слои</h2><button id="frameOnly" hidden>Только каркас</button></div><div id="connections" hidden></div><div id="inspection" class="gap" role="status" hidden></div><button id="backRoute" hidden class="wide gap"></button><div id="layers"></div>
+<section id="layerSection"><div class="row"><h2>Слои</h2><button id="frameOnly" hidden>Только каркас</button></div><div id="layers"></div>
+<label id="glassLabel"><input type="checkbox" id="glass">Полупрозрачные стены</label>
 <div class="row gap"><span>Срез по высоте</span><small id="height"></small><button id="resetSlice" hidden>Сбросить</button></div>
 <input type="range" min="0" max="1000" value="1000" id="slice" aria-label="Срез по высоте">
 <div class="row gap" id="pointSize" hidden><span>Размер точек</span><input type="range" min="1" max="6" value="2" id="density" aria-label="Размер точек" style="width:115px"></div></section>
 <section id="objects" hidden><div class="row"><h2>Объекты для проверки</h2><small id="total"></small></div>
-<button id="review" hidden class="wide gap"></button><div id="info" hidden></div><input type="search" id="search" aria-label="Поиск по типу или номеру объекта" placeholder="Тип или номер объекта">
-<div id="matches" class="sub" role="status"></div><div id="items"></div><div id="axes" hidden></div></section>
+<input type="search" id="search" aria-label="Поиск по типу или номеру объекта" placeholder="Тип или номер объекта">
+<div id="matches" class="sub" role="status"></div><div id="items"></div></section>
+<section id="checks"><h2>Проверка модели</h2>
+ <p class="sub">Выберите элемент на модели, чтобы сверить его размеры с точками скана.</p>
+ <div id="inspection" class="gap" role="status" hidden></div>
+ <button id="review" hidden class="wide gap"></button><div id="connections" hidden></div><div id="axes" hidden></div>
+</section>
 <section class="sub" id="help"></section>
 </aside></main>
 <footer><span class="local">Локальная обработка</span><span class="mouse">Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span></footer>
@@ -654,6 +832,14 @@ function gapCaption(g){
  note.textContent='От #'+g.ids[0]+' к #'+g.ids[1]+'. Бирюзовый блок — от трёх точек на грани, бежевый — одна или две. Для построения также проверяются разброс и непрерывность измерений.';
  area.append(note);
 }
+function objectVertices(o){
+ if(o.footprint)return planeMesh(o);
+ if(o.type==='shell')return shellMesh(o);
+ if(o.type==='bend')return bend(o);
+ if(o.type==='pipe')return pipe(o);
+ if(o.profile==='I')return iSection(o);
+ return box(o.center,o.basis||data.basis,o.size.map(v=>v||.018));
+}
 function objectMesh(type,infill=false){
  const objects=data.objects.filter(o=>layerOf(o)===type&&(o.method==='steel-gap')===infill);
  const size=o=>o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:type==='pipe'?384:o.profile==='I'?108:36;
@@ -663,7 +849,7 @@ function objectMesh(type,infill=false){
  const ranges=[];
  let start=0;
  for(const o of objects){
-  const shape=o.footprint?planeMesh(o):type==='shell'?shellMesh(o):type==='bend'?bend(o):type==='pipe'?pipe(o):o.profile==='I'?iSection(o):box(o.center,o.basis||data.basis,o.size.map(v=>v||.018));
+  const shape=objectVertices(o);
   const end=start+size(o);
   vertices.set(shape,start*4);ids.fill(o.id,start,end);
   ranges.push({start,end,id:o.id});start=end;
@@ -757,7 +943,7 @@ const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let homeSpan=0,zoomTarget=0,frame=0,manual=null,pinned=false,progress=0;
 function overviewHidden(){return desktop.matches&&progress>.96}
 function panelOffset(){
- return desktop.matches?(1-progress)*($('inspector').offsetWidth+28):0;
+ return desktop.matches&&!tourState&&!tool?(1-progress)*($('inspector').offsetWidth+28):0;
 }
 function resetZoom(){
  cancelAnimationFrame(orbitFrame);
@@ -782,7 +968,7 @@ function animateZoom(){
  frame=0;
  const ratio=zoomTarget?homeSpan/zoomTarget:1;
  // Separate thresholds prevent trackpad jitter from toggling the panel.
- const goal=!desktop.matches||pinned?0:manual??Number(ratio>(progress>.5?1.09:1.2));
+ const goal=!desktop.matches||pinned||tool||tourState?0:manual??Number(ratio>(progress>.5?1.09:1.2));
  const k=reduceMotion.matches?1:.24;
  if(zoomTarget){
   span+=(zoomTarget-span)*k;
@@ -802,11 +988,11 @@ function setPanel(open){
 function zoomBy(factor){
  if(!data||!$('importBox').hidden)return;
  zoomTarget=Math.max(.15,Math.min(1000,(zoomTarget||span)*factor));
- manual=null;
+ if(zoomTarget>=homeSpan*.99)manual=null;
  if(!frame)animateZoom();
 }
-$('plus').onclick=()=>zoomBy(1/1.45);
-$('minus').onclick=()=>zoomBy(1.45);
+$('plus').onclick=()=>{remember();zoomBy(1/1.45)};
+$('minus').onclick=()=>{remember();zoomBy(1.45)};
 $('pin').onclick=()=>{
  pinned=!pinned;
  $('pin').setAttribute('aria-pressed',pinned);
@@ -832,6 +1018,7 @@ function buildAnnotations(){
  }
 }
 function placeAnnotations(shift){
+ if(tool||tourState)return;
  const {rightDir,upDir}=camera(),w=canvas.clientWidth,h=canvas.clientHeight;
  const occupied=[];
  for(const {obj,label} of labels){
@@ -866,27 +1053,341 @@ function updateOrientation(){
   $(id).setAttribute('aria-pressed',active);
  }
 }
-for(const button of document.querySelectorAll('nav button')){
- button.onclick=()=>{
-  const panel=$(button.dataset.panel);
-  panel.scrollIntoView({block:'start'});
-  if(panel===$('objects'))$('search').focus();
- };
+// Inspector sections keep independent scroll positions.
+let activePanel='scene',scrollPositions={},initialLayers,initialPreset,storageKey;
+const tabs=[...document.querySelectorAll('nav button')];
+const sections={scene:['scene','blocks'],layerSection:['layerSection'],objects:['objects'],checks:['checks','help']};
+function openPanel(name){
+ const panel=$('inspector');
+ scrollPositions[activePanel]=panel.scrollTop;
+ activePanel=name;
+ for(const tab of tabs){
+  const active=tab.dataset.panel===name;
+  tab.setAttribute('aria-pressed',active);
+  for(const id of sections[tab.dataset.panel])$(id).classList.toggle('inactive',!active);
+ }
+ panel.scrollTop=scrollPositions[name]||0;
 }
+for(const button of tabs)button.onclick=()=>{
+ openPanel(button.dataset.panel);
+ if(activePanel==='objects')$('search').focus({preventScroll:true});
+};
+function normalizeQuery(q){
+ return q.toLowerCase().replace(/[#№]/g,' ').replace(/\s+/g,' ').trim();
+}
+function syncInputs(){
+ for(const el of $('layers').querySelectorAll('input'))el.checked=!!layers[el.dataset.kind];
+ $('pointSize').hidden=!layers.cloud;
+}
+function persistLayers(){
+ if(route||alignmentView||!storageKey||$('upload').disabled)return;
+ try{
+  localStorage.setItem(storageKey,JSON.stringify({layers,glass:$('glass').checked,preset:document.querySelector('#stages .active')?.dataset.view}));
+ }catch{}
+}
+function layerStorageKey(){return 'axis.layers.v1:'+JSON.stringify([data.name,data.stations,data.sampled,data.origin,Object.keys(layers)])}
+function restoreLayers(){
+ storageKey=layerStorageKey();
+ try{
+  const saved=JSON.parse(localStorage.getItem(storageKey));
+  if(!saved)return;
+  const preset=[...document.querySelectorAll('#stages button')].find(b=>b.dataset.view===saved.preset);
+  if(preset&&data.semantic&&!preset.hidden)preset.click();
+  else{
+   for(const k of Object.keys(layers))if(typeof saved.layers[k]==='boolean'&&k!=='guide')layers[k]=saved.layers[k];
+   document.querySelectorAll('#stages .active').forEach(b=>b.classList.remove('active'));
+  }
+  $('glass').checked=!!saved.glass;syncInputs();
+ }catch{}
+}
+$('inspector').addEventListener('change',e=>{if(e.target.dataset.kind)persistLayers()});
+$('stages').addEventListener('click',e=>{if(e.isTrusted)persistLayers()});
+$('glass').onchange=()=>{persistLayers();draw()};
+$('contrast').onclick=()=>$('contrast').setAttribute('aria-pressed',document.body.classList.toggle('contrast'));
+$('sliceNotice').onclick=()=>$('resetSlice').click();
+function jsonObjects(){return data.objects.filter(o=>layers[layerOf(o)]&&!hidden.has(o.id))}
+let ifcIds=new Set();
+function readExport(encoded){
+ ifcIds.clear();
+ // The project's IFC writer names each product "<kind> #<id>".
+ if(encoded){
+  const text=atob(encoded);
+  for(const m of text.matchAll(/=IFC(?:BEAM|COLUMN|PIPESEGMENT|PIPEFITTING|BUILDINGELEMENTPROXY)\([^\n]*? #([0-9]+)'/g))ifcIds.add(Number(m[1]));
+ }
+ $('totals').textContent='Кандидатов · '+format(data.objects.length)+(encoded?'   /   В IFC · '+format(ifcIds.size):'');
+}
+function explainExport(){
+ $('ifc').textContent='Скачать IFC · '+ifcIds.size;
+ $('ifcNote').textContent=$('ifc').hidden?'IFC для этой сцены недоступен.':'Вся сцена, включая скрытые элементы.';
+ const missing=data.objects.filter(o=>!ifcIds.has(o.id));
+ $('excluded').hidden=$('ifc').hidden||!missing.length;
+ $('excluded').querySelector('summary').textContent='Вне IFC · '+missing.length;
+ const list=$('excluded').querySelector('div');list.replaceChildren();
+ for(const o of missing){
+  const row=document.createElement('p');
+  const why=o.footprint&&!o.footprint.neighbours?.length&&!o.levelCheck?'нет подтверждённых примыканий':o.type==='member'?'не определён профиль':'нет в подготовленном файле';
+  row.textContent=types[o.type]+' № '+o.id+' — '+why;list.append(row);
+ }
+ $('save').textContent='Скачать JSON · '+format(jsonObjects().length);
+ $('jsonNote').textContent=$('save').disabled?'Вернитесь к сцене для выгрузки JSON.':'Объекты включённых слоёв без скрытых элементов.'+(layers.cloud?' Включено облако точек.':'');
+ $('downloads').showModal();
+}
+$('export').onclick=explainExport;
+$('downloads').addEventListener('click',e=>{if(e.target.closest('#ifc,#save'))$('downloads').close()});
+function closeImport(){
+ $('importBox').hidden=true;document.body.classList.remove('importing');
+ for(const node of document.querySelectorAll('header,#inspector,#stage > :not(#importBox),main > #info'))node.inert=false;
+ $('inspector').inert=overviewHidden();
+}
+function fileError(message){
+ $('fileError').textContent=message;
+ $('fileError').focus();$('fileError').scrollIntoView({block:'nearest'});
+}
+
+// View history stores camera values only. Returning from an isolated route restores its filters.
+let historyViews=[],homeBackup=null;
+function viewpoint(){return {focus:[...focus],span,angle,pitch,slice:$('slice').value,progress,manual}}
+function stopMotion(){
+ cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);frame=0;zoomTarget=0;
+}
+function restoreView(v){
+ stopMotion();({focus,span,angle,pitch,manual}=v);$('slice').value=v.slice;renderPanel(v.progress);cut();
+}
+function remember(){
+ if(!data||tourState||tool||!focus)return;
+ historyViews.push(viewpoint());if(historyViews.length>24)historyViews.shift();$('undo').disabled=false;
+}
+$('undo').onclick=()=>{if(historyViews.length)restoreView(historyViews.pop());$('undo').disabled=!historyViews.length};
+function routeStart(){
+ stopMotion();
+ $('glassLabel').hidden=true;
+ const query=$('search').value;$('search').value='';
+ return {layers,hidden,focus,span,pitch,angle,slice:$('slice').value,query,manual,progress};
+}
+function isolateObject(o){
+ route=routeStart();
+ hidden=new Set(data.objects.filter(p=>p.id!==o.id).map(p=>p.id));
+ layers={[layerOf(o)]:true};
+ $('backRoute').textContent='← Вся сцена · '+types[o.type]+' № '+o.id;
+ $('backRoute').hidden=false;$('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;
+ frameObject(o);list();select(o.id);
+}
+function frameObject(o){
+ stopMotion();
+ const shape=objectVertices(o);
+ const {rightDir,upDir,eye}=camera(),axes=[rightDir,upDir,eye];
+ const low=[Infinity,Infinity,Infinity],high=low.map(v=>-v);
+ for(let i=0;i<shape.length;i+=4){
+  for(let k=0;k<3;k++){
+   const a=axes[k],v=a[0]*shape[i]+a[1]*shape[i+1]+a[2]*shape[i+2];
+   low[k]=Math.min(low[k],v);high[k]=Math.max(high[k],v);
+  }
+ }
+ if(!Number.isFinite(low[0]))return;
+ focus=axes.reduce((p,a,k)=>add(p,mul(a,(low[k]+high[k])/2)),[0,0,0]);
+ if(desktop.matches&&canvas.clientWidth<=1000&&!tourState&&!pinned){manual=1;renderPanel(1)}
+ const h=canvas.clientHeight,card=desktop.matches&&!tourState?$('info').offsetWidth:0;
+ const width=Math.max(150,canvas.clientWidth-panelOffset()-card-50);
+ span=Math.max(.15,(high[1]-low[1])*1.34,(high[0]-low[0])*h/width*1.1);
+ focus=add(focus,mul(rightDir,card*.5*span/h));
+ $('slice').value=1000;cut();
+}
+function setLayers(values,preset){
+ if(route)$('backRoute').click();
+ const b=[...document.querySelectorAll('#stages button')].find(b=>b.dataset.view===preset);
+ if(b&&data.semantic)b.click();
+ else{
+  $('layers').dispatchEvent(new Event('change'));
+  document.querySelectorAll('#stages .active').forEach(el=>el.classList.remove('active'));
+ }
+ layers={...values};syncInputs();
+}
+$('home').onclick=()=>{
+ if(!data)return;
+ if(route)$('backRoute').click();
+ homeBackup={camera:viewpoint(),layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
+ $('undoView').hidden=false;
+ hidden=new Set();$('glass').checked=false;$('search').value='';
+ setLayers(initialLayers,initialPreset);angle=.61;pitch=.55;$('slice').value=1000;
+ fit();list();select(null);persistLayers();
+};
+$('undoView').onclick=()=>{
+ const v=homeBackup;homeBackup=null;$('undoView').hidden=true;
+ setLayers(v.layers,v.preset);hidden=v.hidden;$('glass').checked=v.glass;$('search').value=v.query;
+ restoreView(v.camera);list();select(v.selected);persistLayers();
+};
+
+// Both halves share the same camera and clipping plane.
+let tool='',anchors=[],toolView=null,tourState=null;
+function dockInfo(){
+ if(desktop.matches)$('stage').append($('info'));
+ else $('inspector').before($('info'));
+}
+dockInfo();desktop.addEventListener('change',dockInfo);
+function resetWorkspace(keep){
+ stopMotion();historyViews=[];$('undo').disabled=true;$('undoView').hidden=true;
+ if(tool)endTool(false);
+ if(tourState)endTour(false);
+ if(!keep){scrollPositions={};$('glass').checked=false;storageKey=null}
+}
+function startTool(name){
+ if(route)$('backRoute').click();
+ stopMotion();toolView={...viewpoint(),height:canvas.clientHeight};tool=name;anchors=[];
+ document.body.dataset.tool=name;
+ span*=canvas.clientHeight/toolView.height;
+ $('divider').value=50;
+ $('splitPane').hidden=name!=='compare';$('markers').toggleAttribute('hidden',name!=='measure');
+ $('stopTool').hidden=false;
+ $('stopTool').focus({preventScroll:true});
+ $('stopTool').textContent=name==='compare'?'Завершить сравнение ×':'Выберите две точки скана ×';
+ draw();
+}
+function endTool(restore=true){
+ tool='';delete document.body.dataset.tool;
+ $('markers').setAttribute('hidden','');
+ $('splitPane').hidden=$('stopTool').hidden=true;
+ if(restore){stopMotion();span*=canvas.clientHeight/toolView.height;renderPanel(toolView.progress);manual=toolView.manual;draw()}
+}
+$('compare').onclick=()=>startTool('compare');
+$('measure').onclick=()=>startTool('measure');
+$('stopTool').onclick=()=>endTool();
+$('divider').oninput=()=>draw();
+function project(p,cameraAxes,shift){
+ const d=add(p,mul(focus,-1)),h=canvas.clientHeight;
+ return [canvas.clientWidth*(1+shift)/2+dot(d,cameraAxes.rightDir)*h/span,h/2-dot(d,cameraAxes.upDir)*h/span];
+}
+function updateOverlays(shift){
+ if(tool==='compare')$('splitPane').style.setProperty('--pos',$('divider').value+'%');
+ if(tool!=='measure')return;
+ const [line,a,b]=$('markers').children;
+ const c=camera();
+ line.style.display=anchors.length===2?'':'none';
+ [a,b].forEach((el,i)=>{
+  el.style.display=anchors[i]?'':'none';
+  if(!anchors[i])return;
+  const [x,y]=project(anchors[i],c,shift);
+  el.setAttribute('cx',x);el.setAttribute('cy',y);line.setAttribute('x'+(i+1),x);line.setAttribute('y'+(i+1),y);
+ });
+}
+function measurePoint(e){
+ const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+ const {rightDir,upDir,eye}=camera(),scale=rect.height/span;
+ // Snap to the closest projected sample, resolving coincident pixels by depth.
+ let best=81,depth=-Infinity,index=-1;
+ for(let i=0;i<points.length;i+=3){
+  if(points[i+2]>clipZ)continue;
+  const dx=points[i]-focus[0],dy=points[i+1]-focus[1],dz=points[i+2]-focus[2];
+  const u=(dx*rightDir[0]+dy*rightDir[1]+dz*rightDir[2])*scale+rect.width/2-x;
+  if(Math.abs(u)>9)continue;
+  const v=rect.height/2-y-(dx*upDir[0]+dy*upDir[1]+dz*upDir[2])*scale;
+  const d=u*u+v*v,z=dx*eye[0]+dy*eye[1]+dz*eye[2];
+  if(d<best||(d===best&&z>depth)){index=i;best=d;depth=z}
+ }
+ if(index<0){$('stopTool').textContent='Нет точки рядом. Выберите точку скана ×';return}
+ if(anchors.length===2)anchors=[];
+ anchors.push([...points.subarray(index,index+3)]);
+ $('stopTool').textContent=anchors.length===1?'Выберите вторую точку ×':'По выборке ≈ '+Math.hypot(...add(anchors[0],mul(anchors[1],-1))).toFixed(3).replace('.',',')+' м · Закрыть ×';
+ draw();
+}
+
+// Presentation is a temporary rendering mode. It never writes layer preferences.
+function showStep(i){
+ stopMotion();
+ const t=tourState;
+ t.index=i;
+ const [mode,title,text]=t.steps[i];t.mode=mode;
+ $('step').textContent='Этап '+(i+1)+' / '+t.steps.length;
+ $('stepTitle').textContent=title;$('stepText').textContent=text;
+ $('prev').disabled=i===0;
+ $('next').textContent=i===t.steps.length-1?'Завершить':'Далее →';
+ const before=viewpoint();
+ angle=[.28,.45,.61,.61,.73][i];pitch=mode==='detail'?.46:.55;
+ if(mode==='detail')frameObject(t.object);else fit();
+ const room=canvas.clientWidth>900?Math.min(290,canvas.clientWidth*.2):0;
+ if(room){
+  span*=1.08;focus=add(focus,mul(camera().rightDir,-room*.5*span/canvas.clientHeight));
+ }else{
+  const margin=Math.min(.35,$('tour').offsetHeight/canvas.clientHeight);
+  span/=1-margin;focus=add(focus,mul(camera().upDir,-margin*.5*span));
+ }
+ const target=viewpoint(),start=performance.now();
+ function move(now){
+  const u=reduceMotion.matches?1:Math.min(1,(now-start)/550),k=u*u*(3-2*u);
+  focus=add(mul(before.focus,1-k),mul(target.focus,k));
+  span=before.span*(1-k)+target.span*k;
+  angle=before.angle*(1-k)+target.angle*k;pitch=before.pitch*(1-k)+target.pitch*k;
+  draw();if(u<1)orbitFrame=requestAnimationFrame(move);
+ }
+ move(start);
+}
+$('present').onclick=()=>{
+ if(!data)return;
+ if(route)$('backRoute').click();
+ stopMotion();
+ const object=data.objects.find(o=>o.type==='pipe')||data.objects[0];
+ const steps=[['points','Исходный скан',format(points.length/3)+' точек на экране']];
+ if(data.semantic){
+  const counts=data.semantic.counts,n=Object.values(counts).reduce((a,b)=>a+b,0);
+  steps.push(['labels','Классификация',n?'Доля классифицированных точек — '+(100*(1-(counts.unassigned||0)/n)).toFixed(1).replace('.',',')+' %':'Разметка точек']);
+ }
+ steps.push(['model','Геометрия',format(data.objects.length)+' кандидатов для проверки'],
+  ['detail',types[object.type]+' № '+object.id,(object.radius?'Ø '+Math.round(object.radius*2000)+' мм · ':'')+format(object.support)+' точек · медиана отклонения '+(object.residual*1000).toFixed(1).replace('.',',')+' мм'],
+  ['result','Результат',$('ifc').hidden?'Доступна выгрузка JSON':'В IFC включено '+ifcIds.size+' из '+data.objects.length+' кандидатов']);
+ tourState={steps,object,camera:viewpoint(),homeSpan,pinned};
+ document.body.classList.add('presenting');$('tour').hidden=false;
+ $('slice').value=1000;showStep(0);$('next').focus();
+ document.documentElement.requestFullscreen?.().catch(()=>{});
+};
+function endTour(restore=true){
+ const t=tourState;tourState=null;
+ document.body.classList.remove('presenting');$('tour').hidden=true;
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ if(restore){homeSpan=t.homeSpan;pinned=t.pinned;restoreView(t.camera);$('present').focus()}
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&tourState)endTour()});
+$('next').onclick=()=>tourState.index===tourState.steps.length-1?endTour():showStep(tourState.index+1);
+$('prev').onclick=()=>showStep(tourState.index-1);
+$('leave').onclick=()=>endTour();
+document.addEventListener('keydown',e=>{
+ if($('downloads').open)return;
+ if(!$('importBox').hidden){
+  if(e.key==='Escape'&&!$('closeImport').hidden)$('closeImport').click();
+  if(e.key==='Tab'&&data){
+   const fields=[...$('importBox').querySelectorAll('button,select,a')].filter(el=>el.offsetWidth&&!el.disabled);
+   const to=e.shiftKey?fields.at(-1):fields[0];
+   if(document.activeElement===(e.shiftKey?fields[0]:fields.at(-1))){e.preventDefault();to.focus()}
+  }
+  return;
+ }
+ if(tourState){
+  if(e.key==='Escape')endTour();
+  if(e.key==='ArrowRight')$('next').click();
+  if(e.key==='ArrowLeft')$('prev').click();
+  return;
+ }
+ if(e.key!=='Escape')return;
+ if(tool)endTool();
+ else if(route)$('backRoute').click();
+ else if(e.target===$('search')&&$('search').value)return;
+ else if(selected)select(null);
+ else if(overviewHidden())setPanel(true);
+});
 function filterObjects(){
- const query=$('search').value.trim().toLowerCase();
- const number=/^#?\d+$/.test(query)?query.replace('#',''):null;
+ const query=normalizeQuery($('search').value);
+ const match=query.match(/^(?:(.*?)\s+)?(\d+)$/);
+ const name=match?match[1]||'':query;
  let count=0;
  for(const row of $('items').children){
-  row.hidden=!!query&&(number?row.dataset.id!==number:!row.textContent.toLowerCase().includes(query));
+  row.hidden=!!((match&&row.dataset.id!==match[2])||(name&&!row.dataset.name.includes(name)));
   if(!row.hidden)count++;
   row.classList.toggle('active',Number(row.dataset.id)===selected);
  }
+ $('total').textContent=format(count)+' из '+format(data.objects.length);
  $('matches').textContent=count?(query?'Найдено: '+format(count):''):(query?'Нет совпадений. Проверьте запрос и видимость слоёв.':'Включите слой с объектами или выберите режим «Модель».');
 }
 $('search').oninput=filterObjects;
 function draw(pick=false){
- if(!data)return;
+ if(!data||!focus)return;
  if(!pick)updateOrientation();
  const dpr=Math.min(devicePixelRatio,2);
  const w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);
@@ -894,19 +1395,30 @@ function draw(pick=false){
  if(!w||!h)return;
  const shift=panelOffset()/canvas.clientWidth;
  gl.uniform1f(U.shift,shift);
- if(!pick)placeAnnotations(shift);
+ if(!pick){placeAnnotations(shift);updateOverlays(shift)}
  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  for(const [k,v] of Object.entries(camera()))gl.uniform3fv(U[k],v);
  gl.uniform3fv(U.focus,focus);gl.uniform2f(U.zoom,2*h/w/span,2/span);
  gl.uniform1f(U.clipZ,clipZ);gl.uniform1f(U.pointSize,(route?.detail?5:Number($('density').value))*dpr);
- gl.uniform1f(U.highlight,selected||0);
- for(const obj of drawables){
-  if(obj.type==='cloud'&&obj.variant!==(route?.detail?'detail':alignmentView))continue;
-  if(!layers[obj.type]||(pick&&!obj.ranges))continue;
+ const mode=tourState?.mode;
+ const split=tool==='compare',scan=tool==='measure'||mode==='points'||mode==='labels';
+ gl.uniform1f(U.highlight,mode==='detail'?tourState.object.id:mode?0:selected||0);
+ const boundary=Math.round(w*Number($('divider').value)/100);
+ if(split)gl.enable(gl.SCISSOR_TEST);
+ const translucent=obj=>$('glass').checked&&['vertical','wall'].includes(obj.type)&&!pick&&!mode;
+ const order=$('glass').checked?[...drawables.filter(o=>!translucent(o)),...drawables.filter(translucent)]:drawables;
+ for(const obj of order){
+  const cloud=obj.type==='cloud';
+  if(cloud&&obj.variant!==((mode||tool)?'':route?.detail?'detail':alignmentView))continue;
+  if(pick&&!obj.ranges)continue;
+  if(scan?!cloud:(split||mode)?!(obj.ranges||(split&&cloud)):!layers[obj.type])continue;
+  if(split)gl.scissor(cloud?0:boundary,0,cloud?boundary:w-boundary,h);
+  if(translucent(obj)){
+   gl.enable(gl.BLEND);gl.blendColor(0,0,0,.24);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.depthMask(false);
+  }
   if(obj.type==='guide'&&(!layers[obj.variant.kind]||obj.variant.ids.some(id=>hidden.has(id))))continue;
   gl.bindVertexArray(obj.vao);
-  const cloud=obj.type==='cloud';
-  gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?(classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
+  gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?((mode||tool)?(mode==='labels'?4:1):classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
   gl.uniform3fv(U.color,obj.variant==='infill'?[.29,1,.75]:obj.type==='guide'?[1,.77,.26]:colors[obj.type]||[1,1,1]);
   if(obj.type==='audit'){
    gl.uniform3fv(U.color,obj.variant==='dense'?[.77,1,.27]:obj.variant==='second'?[.42,.65,1]:[.25,.84,.73]);
@@ -936,7 +1448,7 @@ function draw(pick=false){
    continue;
   }
   let first=0;
-  if(hidden.size&&obj.ranges){
+  if(!mode&&hidden.size&&obj.ranges){
    for(const range of obj.ranges){
     if(!hidden.has(range.id))continue;
     if(range.start>first)gl.drawArrays(gl.TRIANGLES,first,range.start-first);
@@ -944,7 +1456,9 @@ function draw(pick=false){
    }
   }
   if(first<obj.count)gl.drawArraysInstanced(cloud?gl.POINTS:gl.TRIANGLES,first,obj.count-first,obj.instances);
+  if(translucent(obj)){gl.disable(gl.BLEND);gl.depthMask(true)}
  }
+ if(split)gl.disable(gl.SCISSOR_TEST);
  const raw=span*75/canvas.clientHeight,step=10**Math.floor(Math.log10(raw));
  const width=step*(raw/step>=5?5:raw/step>=2?2:1);
  $('ruler').style.width=width*canvas.clientHeight/span+'px';
@@ -970,9 +1484,11 @@ function fit(){
  zmin=min[2]-1;zmax=max[2]+1;cut();
 }
 function cut(){
+ $('sliceNotice').hidden=$('slice').value==='1000';
  $('resetSlice').hidden=$('slice').value==='1000';
  clipZ=zmin+(zmax-zmin)*$('slice').value/1000;
  $('height').textContent=$('slice').value==='1000'?'Без среза':(clipZ+data.origin[2]).toFixed(2)+' м';
+ $('sliceNotice').textContent='Срез '+$('height').textContent+' ×';
  draw();
 }
 function steelEvidence(o){
@@ -1151,7 +1667,7 @@ function inspectPlane(o,pair=null){
  const check=o.levelCheck,fp=o.footprint,area=$('inspection');
  const pairs=data.tiling?.wallPairs||[];
  const shown=pair?pair.ids.map(id=>all.find(p=>p.id===id)):[o];
- route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value,detail:true,grid:o.id,overlays:0};
+ route={...routeStart(),detail:true,grid:o.id,overlays:0};
  hidden=new Set(data.objects.filter(p=>!shown.includes(p)).map(p=>p.id));
  const wall=o.type==='wall',layer=layerOf(o),axis=fp.axis;
  const iU=wall?1-axis:0,iV=wall?2:1,normal=column(o.basis,axis);
@@ -1323,7 +1839,7 @@ function pipeEvidence(g){
  panel.append(next);
 }
 function detail(ids,center,axis,width,gap,clearance,frameGap=null,levels=false){
- route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value,detail:true};
+ route={...routeStart(),detail:true};
  hidden=new Set(data.objects.filter(p=>!ids.includes(p.id)).map(p=>p.id));
  const extent=levels?2:frameGap?Math.hypot(...frameGap.size.slice(0,2))*.5+.06:gap?gap.radius+.13:width*.46;
  const coords=[],rgb=[];
@@ -1376,7 +1892,7 @@ function pipeline(id){
 }
 function inspectRoute(o){
  const parts=pipeline(o.id),ids=new Set(parts.map(p=>p.id));
- route={layers,hidden,focus,span,pitch,angle,slice:$('slice').value};
+ route={...routeStart()};
  hidden=new Set(data.objects.filter(p=>!ids.has(p.id)).map(p=>p.id));
  layers={pipe:true,bend:true};
  const ends=parts.flatMap(p=>p.type==='bend'?[p.center]:[-1,1].map(s=>add(p.center,mul(p.axis,s*p.length/2))));
@@ -1385,7 +1901,7 @@ function inspectRoute(o){
  focus=mul(add(low,high),.5);
  span=(Math.hypot(...add(high,mul(low,-1)))+2*o.radius)*1.12*Math.max(1,canvas.clientHeight/canvas.clientWidth);
  $('slice').value=1000;
- $('backRoute').textContent='Вернуть сцену · '+parts.length+' эл. · '+parts.reduce((sum,p)=>sum+p.length,0).toFixed(2)+' м';
+ $('backRoute').textContent='← Вся сцена · '+parts.length+' эл. · '+parts.reduce((sum,p)=>sum+p.length,0).toFixed(2).replace('.',',')+' м';
  $('backRoute').hidden=false;
  $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;
  cut();list();select(o.id);
@@ -1401,14 +1917,17 @@ $('backRoute').onclick=()=>{
   gl.deleteVertexArray(extra.vao);extra.buffers.forEach(b=>gl.deleteBuffer(b));
   $('inspection').hidden=true;$('save').disabled=false;
  }
- ({layers,hidden,focus,span,pitch,angle}=route);
+ ({layers,hidden,focus,span,pitch,angle,manual}=route);
+ stopMotion();renderPanel(route.progress);
+ $('glassLabel').hidden=!$('layers').querySelector('.vertical,.wall');
+ $('search').value=route.query;
  $('slice').value=route.slice;route=null;
  $('backRoute').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;
  $('pointSize').hidden=!layers.cloud;cut();list();select(null);
 };
 function select(id){
  selected=id;
- if(id&&desktop.matches&&progress>0)setPanel(true);
+
  const o=data.objects.find(x=>x.id===id);
  $('info').hidden=!o;
  document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('active',+b.dataset.id===id));
@@ -1424,15 +1943,26 @@ function select(id){
        '<br>Длина дуги '+o.length.toFixed(2)+' м<br><small>В средней части · '+o.arcSupport+' точек</small>':
       o.type==='shell'?'Ø '+(o.radius*2).toFixed(3)+' м · дуга '+(o.sweep*180/Math.PI).toFixed(1)+'°'+
        '<br>Видимая высота '+o.length.toFixed(3)+' м<br><small>Назначение и толщина неизвестны. В IFC передана открытая поверхность.</small>':
-      o.type==='pipe'?'Ø '+Math.round(o.radius*2000)+' мм · '+o.length.toFixed(2)+' м':
+      o.type==='pipe'?'Ø '+Math.round(o.radius*2000)+' мм · '+o.length.toFixed(2).replace('.',',')+' м':
       o.footprint?o.area.toFixed(2)+' м² · '+Math.round(100*o.footprint.occupied/o.footprint.shape[0]/o.footprint.shape[1])+'% сетки'+
        '<br>Габариты '+o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м'+
        (o.footprint.addedCells?'<br>Уточнение +'+o.footprint.addedArea.toFixed(2)+' м² · '+format(o.footprint.extraSupport)+' точек':'')+
        '<br><small>Толщина неизвестна. '+(o.levelCheck?'Открытая поверхность в IFC · '+planeElevation(o):o.method==='joint-plane'?'В IFC · открытая поверхность, Z '+(o.center[2]+data.origin[2]).toFixed(3)+' м. Рядом трубы #'+o.nearPipes.join(' и #'):o.footprint.neighbours.length?'В IFC · примыкания '+o.footprint.neighbours.map(n=>'#'+n.id+' (≈'+n.shared.toFixed(1)+' м)').join(', '):'Стыки не подтверждены. В IFC не входит.')+'</small>':
       o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м';
-  $('info').innerHTML='<b>'+types[o.type]+' #'+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
-    '<div>'+dims+'</div><small>'+format(o.support)+' точек · медиана отклонения '+(o.residual*1000).toFixed(1)+' мм</small>'+
-    '<div class="row"><button id="zoom">Приблизить</button><button id="hide">'+(hidden.has(id)?'Показать':'Скрыть')+'</button></div>';
+  $('info').scrollTop=0;
+  $('info').innerHTML='<button class="dismiss" aria-label="Закрыть карточку">×</button><b>'+types[o.type]+' #'+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
+    '<div class="dimensions">'+dims+'</div><div class="evidence">Точек скана <b>'+format(o.support)+'</b><br>Медиана отклонения <b>'+(o.residual*1000).toFixed(1).replace('.',',')+' мм</b></div>'+
+    '<div class="row"><button id="zoom">Вписать деталь</button><button id="hide">'+(hidden.has(id)?'Показать':'Скрыть')+'</button></div>';
+  $('info').querySelector('.dismiss').onclick=()=>select(null);
+  if(!route&&data.objects.length&&!hidden.has(id)){
+   const b=document.createElement('button');b.textContent='Сравнить со сканом';b.className='wide gap';b.id='compareDetail';
+   b.onclick=()=>startTool('compare');$('info').append(b);
+  }
+  if(!route){
+   const isolate=document.createElement('button');
+   isolate.textContent='Изолировать';isolate.className='wide gap';
+   isolate.onclick=()=>isolateObject(o);$('info').append(isolate);
+  }
   if(!route&&(o.type==='bend'||(o.type==='pipe'&&pipeline(id).length>1))){
    const button=document.createElement('button');
    button.className='wide gap';button.id='inspectRoute';button.textContent='Показать трассу';
@@ -1468,20 +1998,13 @@ function select(id){
    const check=o.scanCheck,summary=document.createElement('div');
    summary.textContent='Опора на выборку · '+check.supported+' из '+check.bins+' сечений'+
       (check.longestGap>0?' · пробел до '+check.longestGap.toFixed(2)+' м':'');
+   const bar=document.createElement('progress');bar.max=check.bins;bar.value=check.supported;
+   bar.setAttribute('aria-label','Подтверждённые сечения');summary.append(bar);
    summary.style.color=check.longestGap>0?'#ffc073':'#79dccb';
    $('info').append(summary);
   }
   $('zoom').onclick=()=>{
-   hidden.delete(id);focus=o.center;
-   span=Math.max(1,o.length||Math.max(...o.size))*1.6;
-   if(o.type==='shell'){
-    const dir=shellRadial(o,o.sweep/2);
-    focus=add(o.center,mul(dir,o.radius*(1+Math.cos(o.sweep/2))/2));
-    angle=Math.atan2(dir[1],dir[0]);pitch=.19;
-    const width=2*o.radius*Math.sin(Math.min(Math.PI,o.sweep)/2);
-    span=1.35*Math.max(o.length+.2*o.radius,width*canvas.clientHeight/canvas.clientWidth);
-   }
-   $('slice').value=1000;cut();list();select(id);
+   hidden.delete(id);remember();frameObject(o);list();select(id);
   };
   $('hide').onclick=()=>{if(hidden.has(id))hidden.delete(id);else hidden.add(id);list();select(id)};
  }
@@ -1552,6 +2075,7 @@ function blockControls(grid){
  };
 }
 function list(){
+ if(route?.detail){openPanel('checks');if(overviewHidden())setPanel(true)}
  connections();axisOverview();
  const gaps=data.objects.filter(o=>o.scanCheck?.longestGap>0 && layers[layerOf(o)]&&!hidden.has(o.id));
  const review=$('review');
@@ -1565,17 +2089,16 @@ function list(){
  const ordered=['shell','bend'].flatMap(type=>data.objects.filter(o=>o.type===type))
   .concat(data.objects.filter(o=>o.profile),data.objects.filter(o=>!o.profile&&!['shell','bend'].includes(o.type)));
  const block=!route&&data.tiling&&$('tileSelect').value;
- if(data.tiling){
-  const n=data.objects.filter(o=>(!block||o.ownerBlock===block)&&layers[layerOf(o)]&&!hidden.has(o.id)).length;
-  $('total').textContent=format(n)+(block?' видно в блоке':' видно');
- }
  for(const o of ordered){
   if(block&&o.ownerBlock!==block)continue;
-  if(!layers[layerOf(o)]||(route&&hidden.has(o.id)))continue;
+  const off=!layers[layerOf(o)];
+  if(route&&(off||hidden.has(o.id)))continue;
   const btn=document.createElement('button');btn.dataset.id=o.id;
+  btn.dataset.name=normalizeQuery(types[o.type]+' '+(o.columnGroup||''));
   const dim=o.profile==='I'?o.length.toFixed(2)+' м':['pipe','bend','shell'].includes(o.type)?'Ø '+Math.round(o.radius*2000)+' мм':o.area.toFixed(2)+' м²';
-  btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(hidden.has(o.id)?'Скрыт':dim)+'</span>';
+  btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(off?'Слой выкл.':hidden.has(o.id)?'Скрыт':dim)+'</span>';
   btn.onclick=()=>{
+   if(off){const input=document.querySelector('#layers .'+layerOf(o))?.closest('label').querySelector('input');if(input&&!input.checked)input.click()}
    select(o.id);
    $('info').scrollIntoView({block:'nearest'});
   };$('items').append(btn);
@@ -1612,6 +2135,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  for(const obj of drawables){gl.deleteVertexArray(obj.vao);obj.buffers.forEach(b=>gl.deleteBuffer(b))}
  route=null;reviewCursor={};$('inspection').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;$('backRoute').hidden=true;
  data=scene;
+ resetWorkspace(keepCamera);
  if(!keepCamera)resetZoom();
  $('summary').textContent='Параметры сцены';
  buildAnnotations();
@@ -1619,6 +2143,10 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  blockControls(data.tiling);
  const ifc=$('ifc'),encoded=uploadedIfc||config.ifc?.[data.name];
  ifc.hidden=!encoded;
+ readExport(encoded);
+ $('export').disabled=false;
+ $('present').disabled=!data.objects.length;
+ $('compare').disabled=!data.objects.length;
  ifc.onclick=()=>{
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([unpack(encoded,Uint8Array)],{type:'application/x-step'}));
@@ -1678,6 +2206,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   const label=document.createElement('label');
   label.innerHTML='<input type="checkbox" '+(layers[kind]?'checked':'')+'><i class="dot '+kind+'"></i>'+types[kind]+'<span class="count">'+format(count)+'</span>';
   inputs[kind]=label.firstChild;
+  label.firstChild.dataset.kind=kind;
   label.firstChild.onchange=e=>{layers[kind]=e.target.checked;$('pointSize').hidden=!layers.cloud;list();select(null)};
   $('layers').append(label);
  }
@@ -1702,7 +2231,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   const total=Object.values(count).reduce((a,b)=>a+b,0);
   const fraction=(100*(total-count.unassigned)/total).toFixed(1);
   const metric=document.createElement('div');
-  metric.textContent='Сопоставлено '+fraction+'% из '+format(total)+' точек на экране';
+  metric.textContent='Доля классифицированных точек · '+fraction+'% из '+format(total)+' точек на экране';
   legend.append(metric);
   for(const [kind,n] of Object.entries(count)){
    if(!n)continue;
@@ -1741,7 +2270,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   }
   $('layers').onchange=()=>{resetPreset();draw()};
   const toggleFrame=frameButton.onclick;
-  frameButton.onclick=()=>{resetPreset();toggleFrame()};
+  frameButton.onclick=()=>{resetPreset();toggleFrame();persistLayers()};
  }
  $('caption').hidden=false;
  const title=data.tiling?'Ось · Площадка по блокам':run?.source==='Sample-workshop'?'Синтетический скан · LAZ':run?'Ось · Трек 1':data.raw?'Ось · XYZ':building?'КУ-2 · Участок S095':site?'КУ-2 · Общий вид':data.stations.join(' + ');
@@ -1765,7 +2294,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  $('coords').textContent='Начало XYZ · '+data.origin.map(x=>x.toFixed(2)).join('  /  ')+' м';
  $('mode').textContent=data.neural?'Геометрия + cVAE':'Геометрия';
  document.querySelector('[data-panel=objects]').hidden=!data.objects.length;
- $('objects').hidden=!data.objects.length;$('total').textContent=format(data.objects.length)+' всего';
+ $('objects').hidden=!data.objects.length;
  $('help').textContent=site?'Серая оболочка приблизительно показывает форму площадки по плотности сканов. Отключите её, чтобы осмотреть распознанные элементы.':
  (frameButton.hidden?'':'Балки и колонны показаны по видимым участкам двутавров. Толщина полок и стенки условная. ')+
  'Нажмите на модель или строку, чтобы проверить размеры. JSON включает видимые слои и объекты целиком, независимо от среза.';
@@ -1773,10 +2302,20 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(data.patches)$('help').textContent='Общий вид совмещает серый рельеф по измерениям с цветными элементами. Рельеф даёт контекст и не входит в IFC. В режиме «Модель» также видны плоские участки. '+$('help').textContent;
  if(data.tiling)$('help').textContent='Серый фон показывает выборку скана. В модели только кандидаты. Поддержка исходного замера и число точек в общей выборке рассчитаны отдельно.';
  if(encoded)$('help').textContent='IFC содержит все экспортируемые элементы сцены, включая скрытые. JSON учитывает видимость. '+$('help').textContent;
+ const guide=document.createElement('details'),label=document.createElement('summary');
+ label.textContent='Как читать результаты';guide.append(label,$('help').textContent);
+ $('help').replaceChildren(guide);
  $('info').hidden=true;$('save').disabled=false;
+ initialLayers={...layers};
+ initialPreset=document.querySelector('#stages button.active')?.dataset.view;
+ $('glassLabel').hidden=!kinds.some(k=>k==='vertical'||k==='wall');
+ storageKey=layerStorageKey();
+ if(!keepCamera){openPanel('scene');$('inspector').scrollTop=0}
  if(keepCamera){list();draw();return}
  $('slice').value=1000;
- angle=building ? .34 : .61;pitch=building ? .34 : .55;list();fit();
+ angle=building ? .34 : .61;pitch=building ? .34 : .55;fit();
+ if(!location.hash)restoreLayers();
+ list();draw();
  if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();
  if(location.hash==='#walls'&&data.tiling&&!$('wallBlock').hidden)$('wallBlock').click();
  if(location.hash==='#planes'&&data.tiling&&!$('gridBlock').hidden)$('gridBlock').click();
@@ -1791,7 +2330,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
 async function load(){
  const name=$('station').value;
  const buttons=['station','run','radius','group','save','upload'];
- emptyState(false);$('importBox').hidden=true;$('job').hidden=true;
+ emptyState(false);closeImport();$('job').hidden=true;
  $('archive').onclick=null;
  buttons.forEach(k=>$(k).disabled=true);
  error('Подготовка сцены…');
@@ -1813,7 +2352,7 @@ async function load(){
 }
 function save(){
  const {points:cloud,voxels:cells,surface,semantic,patches,...meta}=data;
- const result={...meta,objects:data.objects.filter(o=>layers[layerOf(o)]&&!hidden.has(o.id)),
+ const result={...meta,objects:jsonObjects(),
     coordinates:'local XYZ in metres; project XYZ = origin + local XYZ; box axes are columns of object.basis or scene basis',
     status:'unverified candidates'};
  if(result.frameGaps){
@@ -1831,7 +2370,8 @@ function save(){
  link.download='Ось-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
 function pick(e){
- if(!data||!data.objects.length)return;
+ if(tool==='measure'){measurePoint(e);return}
+ if(tourState||tool||!data||!data.objects.length)return;
  const rect=canvas.getBoundingClientRect(),value=new Uint8Array(4);
  draw(true);
  gl.readPixels(Math.floor((e.clientX-rect.left)*canvas.width/rect.width),Math.floor((rect.bottom-e.clientY)*canvas.height/rect.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,value);
@@ -1856,19 +2396,17 @@ function chooseCloud(){
  $('openReview').hidden=!config.review;
  $('openBlocks').hidden=!config.siteReview;
  $('openFrame').hidden=!config.frameReview;
- if(data) $('closeImport').focus();
+ if(data){
+  document.body.classList.add('importing');
+  for(const node of document.querySelectorAll('header,#inspector,#stage > :not(#importBox),main > #info'))node.inert=true;
+  $('importBox').setAttribute('role','dialog');$('importBox').setAttribute('aria-modal','true');
+  $('closeImport').focus();
+ }
 }
 $('closeImport').onclick=()=>{
- $('importBox').hidden=true;
+ closeImport();
  $('upload').focus();
 };
-document.addEventListener('keydown',e=>{
- if(e.key!=='Escape')return;
- if(overviewHidden()&&$('importBox').hidden){setPanel(true);return}
- if(!$('importBox').hidden){
-  if(!$('closeImport').hidden)$('closeImport').click();
- }else if(e.target!==$('search')&&selected)select(null);
-});
 $('upload').onclick=chooseCloud;
 $('choose').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=()=>{
@@ -1884,7 +2422,7 @@ zone.ondragleave=()=>zone.classList.remove('over');
 zone.ondrop=e=>{
  e.preventDefault();zone.classList.remove('over');
  if(e.dataTransfer.files.length===1)importCloud(e.dataTransfer.files[0]);
- else $('fileError').textContent='Выберите один файл.';
+ else fileError('Выберите один файл.');
 };
 function importEvent(msg,filename){
  const steps={
@@ -1917,6 +2455,7 @@ function importEvent(msg,filename){
  }else if(msg.stage==='done'){
   const scene=msg.scene;
   show(scene,true,msg.ifc);
+  restoreLayers();list();draw();
   $('archive').hidden=false;
   $('archive').onclick=()=>{
    const link=document.createElement('a');
@@ -1926,14 +2465,15 @@ function importEvent(msg,filename){
   };
   $('progress').hidden=true;
   $('jobState').textContent='Готово';
-  const n=scene.objects.filter(o=>['pipe','bend','beam','column','shell'].includes(o.type)||o.footprint?.neighbours.length||o.method==='joint-plane'||o.levelCheck).length;
+  const n=ifcIds.size;
   $('jobStatus').textContent=msg.ifc?
     'Элементов в IFC · '+n+' из '+scene.objects.length+' кандидатов. Серый рельеф остаётся в просмотрщике.':
     'Объектов для IFC не найдено. Доступны скан, разметка и ведомость. Проверьте масштаб и ориентацию.';
  }
  if(['preview','context','objects','done'].includes(msg.stage)){
   $('caption').firstElementChild.textContent=filename;
-  $('save').disabled=msg.stage!=='done';
+  $('export').disabled=$('present').disabled=$('save').disabled=msg.stage!=='done';
+  if(!data.objects.length)$('present').disabled=true;
  }
 }
 async function importCloud(file,preset='example'){
@@ -1943,14 +2483,15 @@ async function importCloud(file,preset='example'){
  const format=file?filename.split('.').pop().toLowerCase():preset;
  const units=file?$('unitsIn').value:'m';
  if(file&&!['xyz','txt','las','laz','ply'].includes(format)){
-  $('fileError').textContent='Поддерживаются XYZ, TXT, LAS, LAZ и PLY.';return;
+  fileError('Формат '+format.toUpperCase()+' не поддерживается. Выберите XYZ, TXT, LAS, LAZ или PLY.');return;
  }
  if(file&&(!file.size||file.size>256*1024**2)){
-  $('fileError').textContent='Нужен непустой файл размером до 256 МиБ.';return;
+  fileError('Нужен непустой файл размером до 256 МиБ.');return;
  }
  const controls=['station','run','radius','group','upload','save'];
+ $('present').disabled=true;$('export').disabled=true;
  controls.forEach(k=>$(k).disabled=true);
- $('importBox').hidden=true;
+ closeImport();
  $('busy').hidden=true;
  $('job').hidden=false;
  $('jobTitle').textContent=filename;
@@ -1986,7 +2527,7 @@ async function importCloud(file,preset='example'){
   $('jobState').textContent='Ошибка';$('jobStatus').textContent=e.message;
   $('progress').hidden=true;
   if(!received){
-   chooseCloud();$('fileError').textContent=e.message;
+   chooseCloud();fileError(e.message);
    $('ifc').hidden=!hadIfc;
    $('job').hidden=!previous[2];
    if(previous[2]){
@@ -1996,36 +2537,61 @@ async function importCloud(file,preset='example'){
   }
  }finally{
   controls.forEach(k=>$(k).disabled=false);
+  $('export').disabled=!data;$('present').disabled=!data?.objects.length;
   $('save').disabled=!data||!!alignmentView;
  }
 }
 
-let drag=null;
+const pointers=new Map();
+let drag=null,lastWheel=-Infinity;
+function touchPair(){
+ const [a,b]=pointers.values();
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+function panBy(dx,dy){
+ const {rightDir,upDir}=camera();
+ focus=add(focus,mul(add(mul(rightDir,-dx),mul(upDir,dy)),span/canvas.clientHeight));
+}
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
- if(!data)return;
- cancelAnimationFrame(orbitFrame);
- canvas.setPointerCapture(e.pointerId);
+ if(!data||!$('importBox').hidden)return;
+ stopMotion();canvas.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size===2){remember();drag=null;return}
  drag={x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey,moved:0};
 };
 canvas.onpointermove=e=>{
+ if(!pointers.has(e.pointerId))return;
+ const prev=pointers.size===2?touchPair():null;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(prev){
+  const next=touchPair();span=Math.max(.15,Math.min(1000,span*prev.distance/next.distance));
+  panBy(next.x-prev.x,next.y-prev.y);draw();return;
+ }
  if(!drag)return;
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(drag.moved<4&&drag.moved+Math.hypot(dx,dy)>=4)remember();
  drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.hypot(dx,dy);
- if(drag.pan){
-  const {rightDir,upDir}=camera();
-  focus=add(focus,mul(add(mul(rightDir,-dx),mul(upDir,dy)),span/canvas.clientHeight));
- }else{angle-=dx*.007;pitch=Math.max(-1.57,Math.min(1.57,pitch+dy*.007))}
+ if(drag.pan)panBy(dx,dy);
+ else{angle-=dx*.007;pitch=Math.max(-1.57,Math.min(1.57,pitch+dy*.007))}
  draw();
 };
-canvas.onpointerup=e=>{if(drag&&drag.moved<4&&!drag.pan)pick(e);drag=null};
-canvas.onpointercancel=()=>drag=null;
+canvas.onpointerup=e=>{
+ pointers.delete(e.pointerId);
+ if(drag&&drag.moved<4&&!drag.pan)pick(e);
+ drag=null;
+};
+canvas.onpointercancel=e=>{pointers.delete(e.pointerId);drag=null};
+canvas.ondblclick=()=>{if(!tool&&!tourState&&selected)$('zoom')?.click()};
 canvas.onwheel=e=>{
  e.preventDefault();if(!data)return;
+ if(e.timeStamp-lastWheel>300)remember();
+ lastWheel=e.timeStamp;
  zoomBy(Math.exp(Math.max(-.6,Math.min(.6,e.deltaY*(e.deltaMode===1?16:1)*.0015))));
 };
 function orbitTo(a,p){
  if(!data)return;
+ remember();
  cancelAnimationFrame(orbitFrame);
  const from=angle,startPitch=pitch,start=performance.now();
  const delta=Math.atan2(Math.sin(a-from),Math.cos(a-from));
@@ -2042,7 +2608,7 @@ function orbitTo(a,p){
 $('iso').onclick=()=>orbitTo(.61,.55);
 $('top').onclick=()=>orbitTo(-Math.PI/2,Math.PI/2);
 $('front').onclick=()=>orbitTo(-Math.PI/2,0);
-$('fit').onclick=()=>{if(data)fit()};
+$('fit').onclick=()=>{if(data){remember();$('slice').value=1000;fit()}};
 $('resetSlice').onclick=()=>{$('slice').value=1000;cut()};
 $('slice').oninput=()=>{if(data)cut()};
 $('density').oninput=()=>draw();
@@ -2107,6 +2673,12 @@ function drawDiagram(){
   if(!reduceMotion.matches)requestAnimationFrame(paint);
  }
  paint(0);
+}
+if(!config.local){
+ $('upload').querySelector('span').textContent='Как загрузить скан';
+ $('upload').setAttribute('aria-label','Как загрузить скан');
+ $('upload').title='Автономный просмотр. Для импорта нужно локальное приложение';
+ document.querySelector('header .sub').after(Object.assign(document.createElement('small'),{textContent:'Автономно',className:'offlineTag'}));
 }
 const startImport=config.local&&(new URLSearchParams(location.search).has('import')||!Object.keys(config.stations).length);
 if(config.local){
