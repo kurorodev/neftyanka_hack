@@ -38,8 +38,24 @@ async function checkViewer(browser) {
   await click('[data-group="pipe"] .eye');
   assert.equal(await page.isChecked('[data-kind="pipe"]'), false);
   await click('[data-group="pipe"] .eye');
-  await click('#top');
+  await click('#viewCube [aria-label="Сверху"] polygon');
+  assert.equal(await page.getAttribute('#top', 'aria-pressed'), 'true');
   const fromAbove = await view();
+  const pipeCenter = await page.evaluate(() => {
+    const pipe = data.objects.find(o => o.id === 1);
+    const [x, y] = project(pipe.center, camera(), 0);
+    const rect = canvas.getBoundingClientRect();
+    return [rect.left + x, rect.top + y];
+  });
+  assert.equal(await page.inputValue('#visualStyle'), 'edges');
+  for (const style of ['solid', 'wire', 'edges']) {
+    await page.selectOption('#visualStyle', style);
+    await page.mouse.click(...pipeCenter);
+    assert.equal(await page.evaluate(() => selected), 1, style);
+    assert.deepEqual(await view(), fromAbove);
+    assert.equal(await page.evaluate(() => gl.getError()), 0);
+    await escape();
+  }
   await page.locator('#items [data-id="1"]').click({ button: 'right' });
   assert.match(await page.innerText('#selectionSlot'), /340 мм/);
   await page.locator('#objectMenu').getByText('Изолировать').click();

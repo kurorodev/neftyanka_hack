@@ -750,6 +750,33 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  #toolPrompt{width:100%;text-align:center}
  [data-tool] .zoom{top:68px;bottom:auto}
 }
+body:not(.empty) #stage{background:#202832}
+#stage #view{filter:none;cursor:crosshair}
+#ground{mask-image:none}
+#cadViewport{position:absolute;left:8px;top:7px;align-items:center;color:#d4dfe8;font-size:12px}
+#cadViewport:before{content:'['}
+#cadViewport:after{content:']'}
+#cadViewport select{width:auto;margin:0;padding:3px;background:#202832;border:1px solid transparent;color:inherit;font-size:12px}
+#cadViewport select:is(:hover,:focus-visible){border-color:#6382a2;background:#303e4e}
+body:is(.empty,.presenting,[data-tool]) #cadViewport{display:none}
+@media(min-width:761px){#stage #statusBar{top:39px}}
+#stage #orientation{font:12px Arial,sans-serif}
+#stage #orientation line{stroke-width:1.5}
+#stage #orientation text{font:12px Arial,sans-serif}
+#layers .pipe,#items .pipe,#annotations .pipe{background:#dce1e6}
+#layers .bend,#items .bend,#annotations .bend{background:#c9d2db}
+#layers .beam,#items .beam,#annotations .beam{background:#92b0c9}
+#layers .column,#items .column,#annotations .column{background:#809fb9}
+#layers .shell,#items .shell,#annotations .shell{background:#9eafbf}
+#layers .horizontal,#items .horizontal{background:#687682}
+#layers .vertical,#items .vertical{background:#85929e}
+#viewCube{position:absolute;right:53px;top:7px;width:86px;height:86px;pointer-events:none}
+#viewCube polygon{stroke:#19232e;stroke-width:1.3;stroke-linejoin:round;pointer-events:all;cursor:pointer}
+#viewCube text{font:bold 11px Arial,sans-serif;fill:#16202b;text-anchor:middle;user-select:none;pointer-events:none}
+#viewCube g:is(:hover,:focus-visible) polygon{fill:#8bc9ff}
+body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
+@media(max-width:1050px),(max-height:620px){#viewCube{display:none}}
+@media(min-width:1051px) and (min-height:621px){#stage #statusBar{max-width:calc(100% - 155px)}}
 </style></head>
 <body>
 <header>
@@ -797,6 +824,14 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
 <main>
 <div class="desk" id="fileTab"><span id="docIcon"></span><b id="docName">Модель</b><span id="docView"></span></div>
 <div id="stage"><canvas id="ground" class="desk" aria-hidden="true"></canvas><canvas id="view" aria-label="Трёхмерная модель"></canvas>
+<svg id="viewCube" class="desk" viewBox="-45 -45 90 90" aria-label="Грани для выбора проекции"></svg>
+<div id="cadViewport" class="desk">
+ <select id="visualStyle" aria-label="Визуальный стиль модели" title="Визуальный стиль модели">
+  <option value="edges">Тонирование с рёбрами</option>
+  <option value="solid">Тонирование</option>
+  <option value="wire">3D-каркас</option>
+ </select>
+</div>
 <div id="annotations"></div>
 <div id="statusBar">
  <button id="backRoute" hidden></button>
@@ -951,6 +986,8 @@ layout(location=2) in float light;
 layout(location=3) in float objectId;
 layout(location=4) in vec3 pointColor;
 layout(location=5) in vec4 patchData;
+layout(location=6) in vec3 radial;
+out vec3 smoothNormal;
 uniform vec3 focus, rightDir, upDir, eye, color;
 uniform vec2 zoom;
 uniform float shift;
@@ -972,15 +1009,18 @@ void main(){
   shade=.29+.5*abs(dot(n,vec3(-.32,-.51,.79)))+.22*abs(dot(n,eye));
  }
  world=p;
+ smoothNormal=radial;
  vec3 d=p-focus;
  gl_Position=vec4(dot(d,rightDir)*zoom.x+shift,dot(d,upDir)*zoom.y,-dot(d,eye)/800.,1.);
  gl_PointSize=pointSize;
  heightZ=p.z;
  float h=clamp((p.z+5.)/32.,0.,1.);
  tint=(mode==5||mode==7)?color*shade:color*abs(light);
+ if(mode==0&&objectId>0.)tint=color;
  if(mode==6) tint=light<0.?vec3(.2,1.,.72):color*light*.68;
- if(objectId>0. && objectId==highlight) tint=vec3(1.,.97,.45)*abs(light);
- if(mode==3) tint=vec3(mod(objectId,256.),floor(objectId/256.),0.)/255.;
+ if(mode==8||mode==9)tint=color;
+ if(objectId>0. && objectId==highlight)tint=mode==8?vec3(.08,.38,.76):vec3(.29,.81,1.);
+ if(mode==3) tint=vec3(mod(objectId,256.),mod(floor(objectId/256.),256.),floor(objectId/65536.))/255.;
  if(mode==1) tint=mix(vec3(.21,.41,.53),vec3(.75,.95,1.),h*.7+.25);
  if(mode==4) tint=pointColor;
  if(mode==2) tint=mix(vec3(.20,.42,.55),vec3(.43,.94,.83),sqrt(h))*light;
@@ -988,6 +1028,8 @@ void main(){
 const frag=`#version 300 es
 precision highp float;
 in vec3 tint;
+in vec3 smoothNormal;
+uniform bool outlined;
 in vec3 world;
 uniform vec3 eye;
 uniform highp int mode;
@@ -1000,10 +1042,19 @@ void main(){
  if(heightZ>clipZ||dot(disk,disk)>1.)discard;
  vec3 c=tint;
  if(mode==0){
-  vec3 key=normalize(vec3(-.38,.2,1.));
-  float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-  float sheen=pow(max(0.,dot(n,normalize(key+eye))),24.);
-  c=c*(.74+.45*max(0.,dot(n,key)))+vec3(.18,.24,.31)*rim+.31*sheen;
+  bool curved=dot(smoothNormal,smoothNormal)>.01;
+  if(curved){
+   n=normalize(smoothNormal);
+   if(dot(n,eye)<0.)n=-n;
+  }
+  float facing=max(0.,dot(n,eye));
+  float diffuse=max(0.,dot(n,normalize(vec3(.32,-.52,.88))));
+  c*=.47+.31*diffuse+.27*facing;
+  if(curved&&outlined){
+   float u=facing*facing;
+   float width=max(.00001,fwidth(u));
+   c=mix(vec3(.06,.08,.105),c,smoothstep(.25,1.25,u/width));
+  }
  }
  outColor=vec4(c,1.);
 }
@@ -1018,14 +1069,14 @@ shader(gl.VERTEX_SHADER,vert);shader(gl.FRAGMENT_SHADER,frag);gl.linkProgram(pro
 if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
-const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight','shift'].map(k=>[k,loc(k)]));
+const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight','shift','outlined'].map(k=>[k,loc(k)]));
 const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const column=(matrix,i)=>matrix.map(row=>row[i]);
 const unit=i=>[0,1,2].map(j=>+(i===j));
 const format=x=>x.toLocaleString('ru-RU');
 const types={vertical:'Крупные вертикали',horizontal:'Крупные горизонтали',context:'Рельеф скана',shell:'Цилиндр. стенка',bend:'Отвод 90°',beam:'Балка',column:'Колонна',pipe:'Труба',wall:'Вертикаль',slab:'Горизонталь',member:'Узкая грань',cloud:'Облако точек',site:'Объёмная сетка',surface:'Поверхность скана'};
-const colors={vertical:[.45,.56,.73],horizontal:[.26,.34,.48],context:[.54,.66,.74],shell:[.29,.57,1],bend:[1,.39,.2],beam:[.84,.91,1],column:[.52,.68,.91],pipe:[1,.60,.13],wall:[.28,.75,.7],slab:[.38,.56,.73],member:[.84,.89,.97],surface:[.61,.71,.79]};
+const colors={vertical:[.54,.59,.63],horizontal:[.42,.47,.52],context:[.54,.66,.74],shell:[.65,.72,.79],bend:[.84,.87,.91],beam:[.62,.75,.86],column:[.54,.67,.78],pipe:[.92,.94,.96],wall:[.43,.57,.65],slab:[.51,.59,.66],member:[.78,.82,.87],surface:[.61,.71,.79]};
 function unpack(str,Type=Float32Array){
  const binary=atob(str),bytes=new Uint8Array(binary.length);
  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
@@ -1033,7 +1084,7 @@ function unpack(str,Type=Float32Array){
 }
 let detailView=false,classView=false,alignmentView='';
 let data,points,voxels,focus,span,zmin,zmax,clipZ,selected,angle=.61,pitch=.55,drawables=[],hidden=new Set(),layers={};
-function mesh(type,vertices,{instances,patches,indices,ids,ranges,rgb,variant=''}={}){
+function mesh(type,vertices,{lines,wire,normals,instances,patches,indices,ids,ranges,rgb,variant=''}={}){
  const vao=gl.createVertexArray(),buffers=[];
  gl.bindVertexArray(vao);
  function upload(arr,target=gl.ARRAY_BUFFER){
@@ -1058,8 +1109,16 @@ function mesh(type,vertices,{instances,patches,indices,ids,ranges,rgb,variant=''
  if(ids){
   upload(ids);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.FLOAT,false,4,0);
  }
+ if(normals){
+  upload(normals);gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,3,gl.FLOAT,false,12,0);
+ }
+ if(lines){
+  const edges=new Uint32Array(lines.length+wire.length);
+  edges.set(lines);edges.set(wire,lines.length);
+  upload(edges,gl.ELEMENT_ARRAY_BUFFER);
+ }
  if(indices)upload(indices,gl.ELEMENT_ARRAY_BUFFER);
- drawables.push({type,variant,vao,buffers,ranges,indices:indices?.length,count:vertices.length/(cloud?3:4),instances:instances?instances.length/3:1});
+ drawables.push({type,variant,vao,buffers,ranges,lines:lines?.length,wire:wire?.length,indices:indices?.length,count:vertices.length/(cloud?3:4),instances:instances?instances.length/3:1});
 }
 function surfaceMesh(surface){
  const packed=unpack(surface.vertices,Uint16Array),vertices=new Float32Array(packed.length);
@@ -1218,21 +1277,98 @@ function objectVertices(o){
  if(o.profile==='I')return iSection(o);
  return box(o.center,o.basis||data.basis,o.size.map(v=>v||.018));
 }
+// Each footprint is tiled into rectangles. Pair sorted endpoints on each
+// grid line to cancel interior seams, including partial overlaps at T joints.
+function outlinePlane(o,start,out){
+ const f=o.footprint,rows=new Map(),columns=new Map();
+ function segment(map,key,u,v,a,b){
+  if(!map.has(key))map.set(key,[]);
+  map.get(key).push([u,a],[v,b]);
+ }
+ let k=start;
+ for(const rects of f.initialRects?[f.initialRects,f.addedRects]:[f.rects]){
+  for(const [a,b,c,d] of rects){
+   segment(rows,b,a,c,k,k+1);segment(rows,d,a,c,k+5,k+2);
+   segment(columns,a,b,d,k,k+5);segment(columns,c,b,d,k+1,k+2);
+   k+=6;
+  }
+ }
+ for(const map of [rows,columns])for(const ends of map.values()){
+  ends.sort((a,b)=>a[0]-b[0]);
+  for(let i=0;i<ends.length;i+=2){
+   if(ends[i][0]!==ends[i+1][0])out.push(ends[i][1],ends[i+1][1]);
+  }
+ }
+}
+// Reuse the model's vertex and ID buffers. Wireframe adds longitudinal
+// isolines, never the diagonals from triangulation.
+function cadEdges(o,start,end,lines,wire){
+ if(o.footprint){outlinePlane(o,start,lines);return}
+ if(o.type==='pipe'||o.type==='shell'||o.type==='bend'){
+  const stride=o.type==='pipe'?12:6;
+  const count=o.type==='shell'?192:32;
+  const steps=o.type==='bend'?24:1;
+  for(let i=0;i<steps;i++)for(let j=0;j<count;j++){
+   const k=start+(i*count+j)*stride;
+   if(!i)lines.push(k,k+2);
+   if(i===steps-1)lines.push(k+1,k+5);
+   if(j%(count/8)===0)wire.push(k,k+1);
+   if(i&&i%6===0)wire.push(k,k+2);
+  }
+  if(o.type==='shell'&&o.sweep<2*Math.PI-.001)lines.push(start,start+1,end-4,end-1);
+  return;
+ }
+ // Each rectangular solid has six quads. Take one pair of parallel
+ // sides from each quad to cover the twelve unique edges.
+ for(let k=start;k<end;k+=6)lines.push(k,k+1,k+2,k+5);
+}
+function drawRanges(obj,kind,filter){
+ const indexed=kind!=='faces';
+ const emit=(a,b)=>{
+  if(b<=a)return;
+  if(indexed)gl.drawElements(gl.LINES,b-a,gl.UNSIGNED_INT,(a+(kind==='wire'?obj.lines:0))*4);
+  else gl.drawArrays(gl.TRIANGLES,a,b-a);
+ };
+ let first=0;
+ if(filter&&(hidden.size||toolView?.detail)){
+  for(const range of obj.ranges){
+   if(toolView?.detail?range.id===toolView.detail.id:!hidden.has(range.id))continue;
+   emit(first,range[kind][0]);first=range[kind][1];
+  }
+ }
+ emit(first,indexed?obj[kind]:obj.count);
+}
 function objectMesh(type,infill=false){
  const objects=data.objects.filter(o=>layerOf(o)===type&&(o.method==='steel-gap')===infill);
  const size=o=>o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:type==='pipe'?384:o.profile==='I'?108:36;
  const total=objects.reduce((n,o)=>n+size(o),0);
  if(!total)return;
  const vertices=new Float32Array(total*4),ids=new Float32Array(total);
- const ranges=[];
+ const ranges=[],lines=[],wire=[];
+ const normals=['pipe','bend','shell'].includes(type)?new Float32Array(total*3):null;
  let start=0;
  for(const o of objects){
   const shape=objectVertices(o);
   const end=start+size(o);
   vertices.set(shape,start*4);ids.fill(o.id,start,end);
-  ranges.push({start,end,id:o.id});start=end;
+  const lineStart=lines.length,wireStart=wire.length;
+  cadEdges(o,start,end,lines,wire);
+  ranges.push({faces:[start,end],lines:[lineStart,lines.length],wire:[wireStart,wire.length],id:o.id});
+  if(normals){
+   const origin=o.bendOrigin||o.center;
+   for(let i=start;i<end;i++){
+    if(type==='pipe'&&(i-start)%12>=6)continue;
+    let v=origin.map((x,k)=>vertices[i*4+k]-x);
+    if(type==='bend'){
+     const a=dot(v,o.startDir),b=dot(v,o.endDir);
+     v=add(v,mul(add(mul(o.startDir,a),mul(o.endDir,b)),-o.bendRadius/Math.max(1e-8,Math.hypot(a,b))));
+    }else v=add(v,mul(o.axis,-dot(v,o.axis)));
+    normals.set(mul(v,1/Math.max(1e-8,Math.hypot(...v))),i*3);
+   }
+  }
+  start=end;
  }
- mesh(type,vertices,{ids,ranges,variant:infill?'infill':''});
+ mesh(type,vertices,{ids,ranges,lines,wire,normals,variant:infill?'infill':''});
 }
 function box(center,basis,size){
  const out=[],axes=size.map((v,i)=>mul(column(basis,i),v*.5));
@@ -1369,10 +1505,44 @@ function placeAnnotations(shift){
   label.style.setProperty('--angle',Math.atan2(-dy,-dx)+'rad');
  }
 }
+// Orthographic locator. Each face uses the model's actual camera basis.
+const cubeFaces=[];
+for(const [axis,sign,name,a,p] of [
+ [0,1,'Справа',0,0],[0,-1,'Слева',Math.PI,0],
+ [1,1,'Сзади',Math.PI/2,0],[1,-1,'Спереди',-Math.PI/2,0],
+ [2,1,'Сверху',-Math.PI/2,Math.PI/2],[2,-1,'Снизу',-Math.PI/2,-Math.PI/2]
+]){
+ const group=document.createElementNS('http://www.w3.org/2000/svg','g');
+ group.setAttribute('role','button');group.setAttribute('aria-label',name);
+ group.innerHTML='<title>'+name+'</title><polygon/><text dy=".35em">'+(sign>0?'+':'−')+'XYZ'[axis]+'</text>';
+ group.onclick=()=>orbitTo(a,p);
+ group.onkeydown=e=>{
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();group.onclick()}
+ };
+ $('viewCube').append(group);cubeFaces.push({group,axis,sign,name,a,p});
+}
+function updateCube(){
+ const {rightDir,upDir,eye}=camera();
+ for(const {group,axis,sign} of cubeFaces){
+  const facing=eye[axis]*sign;
+  group.style.display=facing>.001?'':'none';
+  group.setAttribute('tabindex',facing>.1?'0':'-1');
+  if(facing<=.001)continue;
+  const x=rightDir[axis]*sign*23,y=-upDir[axis]*sign*23;
+  const i=(axis+1)%3,j=(axis+2)%3;
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+   [x+23*(u*rightDir[i]+v*rightDir[j]),y-23*(u*upDir[i]+v*upDir[j])]);
+  const face=group.querySelector('polygon'),label=group.querySelector('text');
+  face.setAttribute('points',corners.join(' '));
+  face.setAttribute('fill',['#8296a7','#a1b3c2','#c9d6e0'][axis]);
+  label.setAttribute('x',x);label.setAttribute('y',y);
+  label.style.display=facing>.37?'':'none';
+ }
+}
 let previousOrientation=[];
 function updateOrientation(){
  if(previousOrientation[0]===angle&&previousOrientation[1]===pitch)return;
- previousOrientation=[angle,pitch];
+ previousOrientation=[angle,pitch];updateCube();
  const {rightDir,upDir}=camera();
  [...$('orientation').children].forEach((group,i)=>{
   const x=rightDir[i],y=-upDir[i];
@@ -1648,11 +1818,12 @@ for(const side of ['left','right']){
 function switchPointer(hand){
  panning=hand;
  $('pan').setAttribute('aria-pressed',hand);$('pointer').setAttribute('aria-pressed',!hand);
- canvas.style.cursor=hand?'grab':'default';
+ canvas.style.cursor=hand?'grab':'crosshair';
  if(data)updateStatus();
 }
 $('pointer').onclick=()=>switchPointer(false);
 $('pan').onclick=()=>switchPointer(true);
+$('visualStyle').onchange=()=>draw();
 $('grid').onclick=()=>{gridEnabled=!gridEnabled;$('grid').setAttribute('aria-pressed',gridEnabled);paintGrid()};
 $('tags').onclick=()=>{tagsEnabled=!tagsEnabled;$('tags').setAttribute('aria-pressed',tagsEnabled);$('annotations').hidden=!tagsEnabled;draw()};
 $('annotations').hidden=true;
@@ -1715,7 +1886,7 @@ function appendToTree(btn,o,off){
 function updateStatus(){
  if(!desktop.matches)return;
  const view=route?(route.kind||'Проверка'):document.querySelector('#stages .active')?.textContent||'Выбранные слои';
- const proj=document.querySelector('#angles .active')?.textContent||'Произвольный вид';
+ const proj=document.querySelector('#angles .active')?.textContent||cubeFaces.find(face=>face.a===angle&&face.p===pitch)?.name||'Произвольный вид';
  const importing=document.body.dataset.import;
  const status=importing==='failed'?'Ошибка импорта':importing==='pending'?'Обработка · '+$('jobState').textContent:tool==='measure'?'Измерение':tool==='compare'?'Сравнение':selected?(hidden.has(selected)?'Скрыт':'Выбран')+' № '+selected:route?view:panning?'Панорама':'Готово';
  const hint=importing==='failed'?'Показан предварительный скан. Экспорт недоступен.':tool==='measure'?'Щелчок — выбрать точку  ·  Esc — выйти':tool==='compare'?'Перетащите границу  ·  Esc — выйти':panning?'Перетаскивание — сдвиг  ·  V — выбор':'ЛКМ — выбор и вращение  ·  ПКМ — меню и сдвиг  ·  Колесо — масштаб';
@@ -1745,7 +1916,8 @@ function paintGrid(){
   const p=add(base,mul(u,i*gap));
   const from=project(add(p,mul(v,-n*gap)),c,0),to=project(add(p,mul(v,n*gap)),c,0);
   ground.beginPath();ground.moveTo(...from);ground.lineTo(...to);
-  ground.strokeStyle=i%5?'#8898af1a':'#93a7c12d';ground.lineWidth=1;ground.stroke();
+  const index=Math.round(dot(base,u)/gap)+i;
+  ground.strokeStyle=index%5?'#8391a11f':'#9daebf42';ground.lineWidth=1;ground.stroke();
  }
 }
 const commands={
@@ -2141,11 +2313,22 @@ function draw(pick=false){
  const shift=0;
  gl.uniform1f(U.shift,shift);
  if(!pick){paintGrid();updateStatus();placeAnnotations(shift);updateOverlays(shift)}
- gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ if(pick)gl.viewport(pick.mid-Math.floor(pick.x*w),pick.mid-Math.floor(pick.y*h),w,h);
+ else gl.viewport(0,0,w,h);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  for(const [k,v] of Object.entries(camera()))gl.uniform3fv(U[k],v);
  gl.uniform3fv(U.focus,focus);gl.uniform2f(U.zoom,2*h/w/span,2/span);
  gl.uniform1f(U.clipZ,clipZ);gl.uniform1f(U.pointSize,(route?.detail?5:Number($('density').value))*dpr);
  const mode=tourState?.mode;
+ const style=mode||tool||route?.detail||detailView?'edges':$('visualStyle').value;
+ if(!pick&&desktop.matches){
+  const unavailable=!!route?.detail||detailView||!drawables.some(o=>o.ranges&&layers[o.type]);
+  if($('visualStyle').disabled!==unavailable){
+   $('visualStyle').disabled=unavailable;
+   $('visualStyle').title=unavailable?'Стиль доступен для обычной геометрии модели':'Визуальный стиль модели';
+  }
+ }
+ gl.uniform1i(U.outlined,style==='edges'?1:0);
  const split=tool==='compare',scan=tool==='measure'||mode==='points'||mode==='labels';
  gl.uniform1f(U.highlight,mode==='detail'?tourState.object.id:mode?0:toolView?.detail?.id||selected||0);
  const boundary=Math.round(w*Number($('divider').value)/100);
@@ -2192,15 +2375,26 @@ function draw(pick=false){
    gl.depthRange(0,1);
    continue;
   }
-  let first=0;
-  if(!mode&&(hidden.size||toolView?.detail)&&obj.ranges){
-   for(const range of obj.ranges){
-    if(toolView?.detail?range.id===toolView.detail.id:!hidden.has(range.id))continue;
-    if(range.start>first)gl.drawArrays(gl.TRIANGLES,first,range.start-first);
-    first=range.end;
+  if(!obj.ranges){
+   gl.drawArraysInstanced(cloud?gl.POINTS:gl.TRIANGLES,0,obj.count,obj.instances);
+  }else{
+   const wire=style==='wire';
+   if(!wire)drawRanges(obj,'faces',!mode);
+   if(wire||(!pick&&style==='edges')){
+    if(!pick){
+     gl.uniform1i(U.mode,wire?9:8);
+     gl.uniform3fv(U.color,wire?colors[obj.type]||[.8,.85,.9]:[.052,.07,.092]);
+    }
+    // A small depth bias keeps the outline on its face without exposing
+    // geometry behind the part. Clip planes apply to the lines as well.
+    gl.depthRange(0,.999994);
+    gl.depthFunc(gl.LEQUAL);
+    drawRanges(obj,'lines',!mode);
+    if(wire)drawRanges(obj,'wire',!mode);
+    gl.depthFunc(gl.LESS);
+    gl.depthRange(0,1);
    }
   }
-  if(first<obj.count)gl.drawArraysInstanced(cloud?gl.POINTS:gl.TRIANGLES,first,obj.count-first,obj.instances);
   if(translucent(obj)){gl.disable(gl.BLEND);gl.depthMask(true)}
  }
  if(split)gl.disable(gl.SCISSOR_TEST);
@@ -3151,14 +3345,35 @@ function save(){
  link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
  link.download='Ось-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 }
+// A small, single-sample picking target prevents antialiasing from mixing
+// adjacent object IDs. Give thin wireframe edges a four-pixel hit radius.
+const hitSize=9,hitTarget=gl.createFramebuffer();
+gl.bindFramebuffer(gl.FRAMEBUFFER,hitTarget);
+for(const [attachment,format] of [[gl.COLOR_ATTACHMENT0,gl.RGBA8],[gl.DEPTH_ATTACHMENT,gl.DEPTH_COMPONENT24]]){
+ const buffer=gl.createRenderbuffer();
+ gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+ gl.renderbufferStorage(gl.RENDERBUFFER,format,hitSize,hitSize);
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,attachment,gl.RENDERBUFFER,buffer);
+}
+gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 function pick(e){
  if(tool==='measure'){measurePoint(e);return}
  if(tourState||tool||!data||!data.objects.length)return;
- const rect=canvas.getBoundingClientRect(),value=new Uint8Array(4);
- draw(true);
- gl.readPixels(Math.floor((e.clientX-rect.left)*canvas.width/rect.width),Math.floor((rect.bottom-e.clientY)*canvas.height/rect.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,value);
- const id=value[0]+256*value[1];
- select(id||null);
+ const rect=canvas.getBoundingClientRect(),pixels=new Uint8Array(hitSize*hitSize*4);
+ const mid=Math.floor(hitSize/2);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,hitTarget);
+ try{
+  draw({x:(e.clientX-rect.left)/rect.width,y:(rect.bottom-e.clientY)/rect.height,mid});
+  gl.readPixels(0,0,hitSize,hitSize,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+ }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+ let id=null,best=$('visualStyle').value==='wire'?mid*mid+1:1;
+ for(let i=0;i<hitSize*hitSize;i++){
+  const distance=(i%hitSize-mid)**2+(Math.floor(i/hitSize)-mid)**2;
+  const candidate=pixels[i*4]+256*pixels[i*4+1]+65536*pixels[i*4+2];
+  if(candidate&&distance<best){best=distance;id=candidate}
+ }
+ select(id);
  if(id)revealSelection();
 }
 function emptyState(empty){
