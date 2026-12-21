@@ -22,7 +22,7 @@ def pipe_object(radius=.17, length=2.):
                 radius=radius, length=length, method="geometry", support=600, residual=.001)
 
 
-def write_pipe(path, radius=.17, wall=.008, millimetres=True):
+def write_pipe(path, radius=.17, wall=.008, millimetres=True, color=None):
     """Build a test IFC catalog source with a real hollow circle, in mm by default."""
     from ifc_export import build
     from ifcopenshell.util.unit import convert_file_length_units
@@ -34,6 +34,9 @@ def write_pipe(path, radius=.17, wall=.008, millimetres=True):
                                           Radius=radius, WallThickness=wall)
     element, = model.by_type("IfcPipeSegment")
     element.Name = "Hollow test pipe"
+    if color is not None:
+        shade, = model.by_type("IfcSurfaceStyleShading")
+        shade.SurfaceColour.Red, shade.SurfaceColour.Green, shade.SurfaceColour.Blue = color
     if millimetres:
         model = convert_file_length_units(model, "MILLIMETER")
     model.write(str(path))
@@ -60,7 +63,7 @@ class CatalogTests(unittest.TestCase):
         from ifc_export import export
 
         source = self.root / "part.ifc"
-        write_pipe(source)
+        write_pipe(source, color=(.64,.36,.22))
         first = import_file(source, self.library)
         self.assertEqual(first["total"], 1)
         self.assertEqual(import_file(source, self.library)["total"], 1)
@@ -68,12 +71,16 @@ class CatalogTests(unittest.TestCase):
         self.assertAlmostEqual(part["dimensions"]["radius"], .17, delta=.0005)
         self.assertAlmostEqual(part["dimensions"]["length"], 1., places=6)
         self.assertAlmostEqual(part["dimensions"]["wallThickness"], .008, delta=.0005)
+        np.testing.assert_allclose(part["color"], [.64,.36,.22])
+        self.assertTrue(part["edges"])
         obj = pipe_object()
         points = pipe_points(obj)
         result = apply_catalog([obj], points, np.ones(len(points), dtype=int), self.library)
         self.assertEqual(result["matched"], 1)
         self.assertEqual(obj["method"], "geometry")
         self.assertAlmostEqual(obj["cad"]["axialScale"], 2.)
+        np.testing.assert_allclose(obj["cad"]["color"], [.64,.36,.22])
+        self.assertTrue(obj["cad"]["edges"])
         target = self.root / "model.ifc"
         export(dict(name="run", units="m", origin=[400., 500., 6.], objects=[obj]), target)
         model = ifcopenshell.open(str(target))
@@ -85,6 +92,9 @@ class CatalogTests(unittest.TestCase):
         self.assertAlmostEqual(radii.max(), .17, delta=.0005)
         np.testing.assert_allclose([coords[:, 2].min(), coords[:, 2].max()], [0., 2.], atol=1e-8)
         self.assertEqual(len(model.by_type("IfcPipeSegment")), 1)
+        shade, = model.by_type("IfcSurfaceStyleShading")
+        rgb = shade.SurfaceColour
+        np.testing.assert_allclose([rgb.Red,rgb.Green,rgb.Blue], [.64,.36,.22])
 
     def test_ambiguous_wall_thickness_and_rejected_geometry(self):
         for i, thickness in enumerate((.006, .012)):
@@ -130,10 +140,12 @@ class CatalogTests(unittest.TestCase):
     def test_step_hollow_and_axis(self):
         import cadquery as cq
         source = self.root / "tube.step"
-        cq.Workplane("XY").circle(100).circle(94).extrude(1000).rotate((0,0,0),(0,1,0),90).export(str(source))
+        tube = cq.Workplane("XY").circle(100).circle(94).extrude(1000).rotate((0,0,0),(0,1,0),90)
+        cq.Assembly().add(tube, name="tube", color=cq.Color(.28,.48,.66)).export(str(source))
         import_file(source, self.library, kind="pipe", axis="x")
         part, = load_catalog(self.library)
         self.assertAlmostEqual(part["dimensions"]["radius"], .1, delta=.0005)
+        np.testing.assert_allclose(part["color"], [.28,.48,.66], atol=.015)
         self.assertAlmostEqual(part["dimensions"]["length"], 1., places=6)
         obj = pipe_object(.1)
         self.assertEqual(match_object(obj, [part], pipe_points(obj))["status"], "matched")

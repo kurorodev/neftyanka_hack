@@ -4,7 +4,7 @@ from collections import Counter
 import numpy as np
 
 from cad_catalog import load_catalog
-from cad_import import KINDS
+from cad_import import KINDS, feature_edges
 
 MIN_POINTS = 30
 MAX_POINTS = 600
@@ -106,10 +106,15 @@ def match_object(obj, parts, points):
     if len(candidates) > 12:
         return dict(status="ambiguous", alternatives=[dict(id=p["id"], name=p["name"])
                     for p in candidates[:12]])
+    if "edges" not in part:
+        import trimesh
+        part["edges"] = feature_edges(trimesh.Trimesh(vertices=part["vertices"], faces=part["faces"], process=False))
     obj["cad"] = dict(id=part["id"], name=part["name"], source=part["source"],
                       sourceHash=part["sourceHash"], guid=part.get("guid"), properties=part.get("properties", {}),
                       dimensions=part["dimensions"], axialScale=scale, **score,
-                      vertices=(vertices @ basis.T + start).tolist(), faces=faces.tolist())
+                      vertices=(vertices @ basis.T + start).tolist(), faces=faces.tolist(), edges=part["edges"])
+    if part.get("color") is not None:
+        obj["cad"]["color"] = part["color"]
     return dict(status="matched", id=part["id"], name=part["name"], **score)
 
 

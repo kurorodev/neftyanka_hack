@@ -8,6 +8,39 @@ AXES = {"z": (0, 1, 2), "x": (1, 2, 0), "y": (2, 0, 1)}
 MAX_FACES = 100000
 
 
+def feature_edges(mesh):
+    return mesh.face_adjacency_edges[mesh.face_adjacency_angles > np.deg2rad(28)].tolist()
+
+
+def ifc_color(geometry, vertices, faces):
+    # Apply only a style explicitly provided by the source, not IFC engine defaults.
+    ids = np.asarray(geometry.material_ids, dtype=int)
+    valid = (ids >= 0) & (ids < len(geometry.materials))
+    if len(ids) != len(faces) or not valid.any():
+        return None
+    triangles = vertices[faces[valid]]
+    areas = np.linalg.norm(np.cross(triangles[:, 1]-triangles[:, 0],
+                                    triangles[:, 2]-triangles[:, 0]), axis=1)
+    index = np.bincount(ids[valid], weights=areas).argmax()
+    rgb = geometry.materials[index].get_color()
+    color = [rgb.r(), rgb.g(), rgb.b()]
+    return color if all(np.isfinite(color)) and all(0 <= v <= 1 for v in color) else None
+
+
+def step_color(cq, path):
+    # STEPCAF preserves the XCAF presentation style of an individual part.
+    try:
+        assembly = cq.Assembly.load(str(path), importType="STEP")
+        for _, node in assembly.traverse():
+            if node.color is not None and node.shapes:
+                return list(node.color.toTuple()[:3])
+        if assembly.color is not None:
+            return list(assembly.color.toTuple()[:3])
+    except (RuntimeError, ValueError, OSError):
+        pass
+    return None
+
+
 def prepare_mesh(vertices, faces, kind, axis="z"):
     """Accept straight, constant-section solids and canonical quarter-turn elbows."""
     import trimesh
@@ -83,7 +116,8 @@ def prepare_mesh(vertices, faces, kind, axis="z"):
                         spacing=float(depth / 2 + inside.max()), length=float(length))
             if mesh.volume / (width * depth * length) > .85:
                 raise ValueError("Сечение похоже на сплошной прямоугольный профиль")
-    return dict(kind=kind, dimensions=dims, vertices=vertices.tolist(), faces=mesh.faces.tolist())
+    return dict(kind=kind, dimensions=dims, vertices=vertices.tolist(), faces=mesh.faces.tolist(),
+                edges=feature_edges(mesh))
 
 
 def element_kind(element):
@@ -128,6 +162,7 @@ def read_ifc(path, kind=None, axis="z", guid=None):
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", False)
     settings.set("weld-vertices", True)
+    settings.set("apply-default-materials", False)
     settings.set("mesher-linear-deflection", .0001)
     result, skipped = [], []
     for element in elements:
@@ -142,6 +177,9 @@ def read_ifc(path, kind=None, axis="z", guid=None):
             faces = np.asarray(shape.geometry.faces).reshape(-1, 3)
             part = prepare_mesh(vertices, faces, category, axis)
             part.update(name=name, guid=element.GlobalId, properties=source_properties(element))
+            color = ifc_color(shape.geometry, vertices, faces)
+            if color is not None:
+                part["color"] = color
             result.append(part)
         except (RuntimeError, ValueError) as exc:
             skipped.append(f"{name}: {exc}")
@@ -163,4 +201,7 @@ def read_step(path, kind, axis):
     vertices, faces = shapes[0].tessellate(.1, .1)
     part = prepare_mesh(np.array([v.toTuple() for v in vertices]) * .001, faces, kind, axis)
     part.update(name=Path(path).stem, properties={})
+    color = step_color(cq, path)
+    if color is not None:
+        part["color"] = color
     return [part], []

@@ -12,6 +12,7 @@ import ifcopenshell.util.placement
 import ifcopenshell.validate
 import numpy as np
 from planar import is_panel, triangles
+from model_colors import color_for
 
 
 def ifc_class(o):
@@ -117,6 +118,16 @@ def build(scene, objects):
         make("IfcRelAggregates", GlobalId=guid("parent/"+child.GlobalId),
              RelatingObject=parent, RelatedObjects=[child])
     products = []
+    styles = {}
+
+    def apply_style(item, obj):
+        rgb = color_for(obj)
+        if rgb not in styles:
+            colour = make("IfcColourRgb", Red=rgb[0], Green=rgb[1], Blue=rgb[2])
+            shading = make("IfcSurfaceStyleShading", SurfaceColour=colour)
+            styles[rgb] = make("IfcSurfaceStyle", Name="CAD display", Side="BOTH", Styles=[shading])
+        make("IfcStyledItem", Item=item, Styles=[styles[rgb]])
+
     for o in objects:
         ident, kind = str(o["id"]), o["type"]
         length = None if is_panel(o) else positive(o["length"])
@@ -319,6 +330,10 @@ def build(scene, objects):
             solid = make("IfcExtrudedAreaSolid", profile, zero, direction([0, 0, 1]), length)
         if not reps:
             reps.append(make("IfcShapeRepresentation", context, "Body", "SweptSolid", [solid]))
+        for representation in reps:
+            if representation.RepresentationIdentifier == "Body":
+                for item in representation.Items:
+                    apply_style(item, o)
         shape = make("IfcProductDefinitionShape", Representations=reps)
         element = make(ifc_class(o), GlobalId=guid(kind+"/"+ident), Name=kind+" #"+ident,
                        Tag=ident, ObjectPlacement=place, Representation=shape,

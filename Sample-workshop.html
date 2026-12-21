@@ -419,6 +419,24 @@ body.contrast{--muted:#e4ebff;--line:#77859d;--glass:#101621;font-size:17px}
  #stage:has(#info:not([hidden])) #statusBar{max-width:calc(100% - var(--offset) - 235px)}
  #stage:has(#info:not([hidden])) #statusBar button{font-size:12px;padding:6px}
 }
+/* The CAD workspace uses a neutral backdrop; scan and analysis overlays retain their diagnostic colors. */
+body:not(.empty) #stage{background:radial-gradient(ellipse at 65% 50%,#363a3d 0%,#25282b 53%,#1b1d20 100%)}
+body:not(.empty) #stage:before{background:linear-gradient(90deg,#b2b7ba12 1px,transparent 1px),linear-gradient(#b2b7ba12 1px,transparent 1px)}
+body:not(.empty):not(.contrast) #view{filter:none}
+:where(#layers,#items,#annotations) .pipe,:where(#layers,#items,#annotations) .bend{background:#aab0b5}
+:where(#layers,#items,#annotations) .beam{background:#757d83}
+:where(#layers,#items,#annotations) .column{background:#7e868c}
+:where(#layers,#items,#annotations) .shell{background:#a5a59f}
+:where(#layers,#items,#annotations) :is(.wall,.vertical){background:#b8b4a8}
+:where(#layers,#items,#annotations) :is(.slab,.horizontal){background:#97968f}
+.class-colors :where(#layers,#items,#annotations) .pipe{background:#ffad52}
+.class-colors :where(#layers,#items,#annotations) .bend{background:#ff628f}
+.class-colors :where(#layers,#items,#annotations) .beam{background:#65d5fc}
+.class-colors :where(#layers,#items,#annotations) .column{background:#c59aff}
+.class-colors :where(#layers,#items,#annotations) .shell{background:#bee457}
+.class-colors :where(#layers,#items,#annotations) :is(.wall,.vertical){background:#57c7be}
+.class-colors :where(#layers,#items,#annotations) :is(.slab,.horizontal){background:#789fce}
+#appearanceMode{margin:0;width:auto;max-width:62%}
 #cadPanel{border:1px solid var(--line);border-radius:12px;padding:12px;text-align:left}
 #cadPanel summary{cursor:pointer;font-weight:600}
 #cadPanel .row{margin-top:8px;align-items:center}
@@ -567,6 +585,7 @@ body.contrast{--muted:#e4ebff;--line:#77859d;--glass:#101621;font-size:17px}
 <button class="wide gap" id="sharedBlock" hidden></button>
 <small>Выбор приближает блок и меняет список. Соседние элементы остаются видимыми.</small></section>
 <section id="layerSection"><div class="row"><h2>Слои</h2><button id="frameOnly" hidden>Только каркас</button></div><div id="layers"></div>
+<label class="row"><span>Визуальный стиль</span><select id="appearanceMode" aria-label="Визуальный стиль"><option value="edges">CAD · контуры</option><option value="shaded">CAD · затенение</option><option value="classes">По классам</option></select></label>
 <label id="glassLabel"><input type="checkbox" id="glass">Полупрозрачные стены</label>
 <div class="row gap"><span>Срез по высоте</span><small id="height"></small><button id="resetSlice" hidden>Сбросить</button></div>
 <input type="range" min="0" max="1000" value="1000" id="slice" aria-label="Срез по высоте">
@@ -601,7 +620,7 @@ uniform vec2 zoom;
 uniform float shift;
 out vec3 world;
 uniform float pointSize, highlight;
-uniform highp int mode;
+uniform highp int mode, objectColors;
 out vec3 tint;
 out float heightZ;
 out vec2 disk;
@@ -623,6 +642,7 @@ void main(){
  heightZ=p.z;
  float h=clamp((p.z+5.)/32.,0.,1.);
  tint=(mode==5||mode==7)?color*shade:color*abs(light);
+ if(mode==0&&objectColors==1)tint=pointColor*abs(light);
  if(mode==6) tint=light<0.?vec3(.2,1.,.72):color*light*.68;
  if(objectId>0. && objectId==highlight) tint=vec3(1.,.97,.45)*abs(light);
  if(mode==3) tint=vec3(mod(objectId,256.),floor(objectId/256.),0.)/255.;
@@ -648,7 +668,7 @@ void main(){
   vec3 key=normalize(vec3(-.38,.2,1.));
   float rim=pow(1.-clamp(dot(n,eye),0.,1.),3.);
   float sheen=pow(max(0.,dot(n,normalize(key+eye))),24.);
-  c=c*(.74+.45*max(0.,dot(n,key)))+vec3(.18,.24,.31)*rim+.31*sheen;
+  c=c*(.83+.40*max(0.,dot(n,key)))+vec3(.10)*rim+.24*sheen;
  }
  outColor=vec4(c,1.);
 }
@@ -663,21 +683,28 @@ shader(gl.VERTEX_SHADER,vert);shader(gl.FRAGMENT_SHADER,frag);gl.linkProgram(pro
 if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
-const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight','shift'].map(k=>[k,loc(k)]));
+const U=Object.fromEntries(['focus','rightDir','upDir','eye','color','zoom','pointSize','clipZ','mode','highlight','shift','objectColors'].map(k=>[k,loc(k)]));
 const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const column=(matrix,i)=>matrix.map(row=>row[i]);
 const unit=i=>[0,1,2].map(j=>+(i===j));
 const format=x=>x.toLocaleString('ru-RU');
 const types={vertical:'Крупные вертикали',horizontal:'Крупные горизонтали',context:'Рельеф скана',shell:'Цилиндр. стенка',bend:'Отвод 90°',beam:'Балка',column:'Колонна',pipe:'Труба',wall:'Вертикаль',slab:'Горизонталь',member:'Узкая грань',cloud:'Облако точек',site:'Объёмная сетка',surface:'Поверхность скана'};
-const colors={vertical:[.45,.56,.73],horizontal:[.26,.34,.48],context:[.54,.66,.74],shell:[.29,.57,1],bend:[1,.39,.2],beam:[.84,.91,1],column:[.52,.68,.91],pipe:[1,.60,.13],wall:[.28,.75,.7],slab:[.38,.56,.73],member:[.84,.89,.97],surface:[.61,.71,.79]};
+const rgb01=rgb=>rgb.map(v=>v/255);
+const colors=Object.fromEntries(Object.entries({vertical:[184,180,168],horizontal:[151,150,143],context:[119,125,129],
+ shell:[165,165,159],bend:[170,176,181],beam:[117,125,131],column:[126,134,140],pipe:[170,176,181],
+ wall:[184,180,168],slab:[151,150,143],member:[155,159,161],surface:[145,151,155]}).map(([k,v])=>[k,rgb01(v)]));
+const classColors=Object.fromEntries(Object.entries({vertical:[87,199,190],horizontal:[120,159,206],
+ shell:[190,228,87],bend:[255,98,143],beam:[101,213,252],column:[197,154,255],pipe:[255,173,82],
+ wall:[87,199,190],slab:[120,159,206]}).map(([k,v])=>[k,rgb01(v)]));
+const ISO_ANGLE=Math.PI/4,ISO_PITCH=Math.atan(1/Math.sqrt(2));
 function unpack(str,Type=Float32Array){
  const binary=atob(str),bytes=new Uint8Array(binary.length);
  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
  return new Type(bytes.buffer);
 }
 let detailView=false,classView=false,alignmentView='';
-let data,points,voxels,focus,span,zmin,zmax,clipZ,selected,angle=.61,pitch=.55,drawables=[],hidden=new Set(),layers={};
+let data,points,voxels,focus,span,zmin,zmax,clipZ,selected,angle=ISO_ANGLE,pitch=ISO_PITCH,drawables=[],hidden=new Set(),layers={};
 function mesh(type,vertices,{instances,patches,indices,ids,ranges,rgb,variant=''}={}){
  const vao=gl.createVertexArray(),buffers=[];
  gl.bindVertexArray(vao);
@@ -704,7 +731,7 @@ function mesh(type,vertices,{instances,patches,indices,ids,ranges,rgb,variant=''
   upload(ids);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.FLOAT,false,4,0);
  }
  if(indices)upload(indices,gl.ELEMENT_ARRAY_BUFFER);
- drawables.push({type,variant,vao,buffers,ranges,indices:indices?.length,count:vertices.length/(cloud?3:4),instances:instances?instances.length/3:1});
+ drawables.push({type,variant,vao,buffers,ranges,objectColors:!!rgb&&!cloud,indices:indices?.length,count:vertices.length/(cloud?3:4),instances:instances?instances.length/3:1});
 }
 function surfaceMesh(surface){
  const packed=unpack(surface.vertices,Uint16Array),vertices=new Float32Array(packed.length);
@@ -882,15 +909,36 @@ function objectMesh(type,infill=false){
  const total=objects.reduce((n,o)=>n+size(o),0);
  if(!total)return;
  const vertices=new Float32Array(total*4),ids=new Float32Array(total);
+ const rgb=objects.some(o=>o.cad?.color)?new Uint8Array(total*3):null;
  const ranges=[];
  let start=0;
  for(const o of objects){
   const shape=objectVertices(o);
   const end=start+size(o);
   vertices.set(shape,start*4);ids.fill(o.id,start,end);
+  if(rgb){
+   const color=(o.cad?.color||colors[type]).map(v=>Math.round(v*255));
+   for(let i=start;i<end;i++)rgb.set(color,i*3);
+  }
   ranges.push({start,end,id:o.id});start=end;
  }
- mesh(type,vertices,{ids,ranges,variant:infill?'infill':''});
+ mesh(type,vertices,{ids,ranges,rgb,variant:infill?'infill':''});
+}
+function catalogEdges(type){
+ const objects=data.objects.filter(o=>layerOf(o)===type&&o.cad?.edges?.length);
+ const total=objects.reduce((n,o)=>n+o.cad.edges.length*2,0);
+ if(!total)return;
+ const vertices=new Float32Array(total*4),ids=new Float32Array(total),ranges=[];
+ let start=0;
+ for(const o of objects){
+  const end=start+o.cad.edges.length*2;
+  let i=start;
+  for(const edge of o.cad.edges)for(const index of edge){
+   vertices.set([...o.cad.vertices[index],1],i*4);ids[i++]=o.id;
+  }
+  ranges.push({start,end,id:o.id});start=end;
+ }
+ mesh(type,vertices,{ids,ranges,variant:'edges'});
 }
 function box(center,basis,size){
  const out=[],axes=size.map((v,i)=>mul(column(basis,i),v*.5));
@@ -1083,7 +1131,7 @@ function updateOrientation(){
   line.setAttribute('x2',x*27);line.setAttribute('y2',y*27);
   text.setAttribute('x',x*38);text.setAttribute('y',y*38);
  });
- for(const [id,a,p] of [['iso',.61,.55],['top',-Math.PI/2,Math.PI/2],['front',-Math.PI/2,0]]){
+ for(const [id,a,p] of [['iso',ISO_ANGLE,ISO_PITCH],['top',-Math.PI/2,Math.PI/2],['front',-Math.PI/2,0]]){
   const active=angle===a&&pitch===p;
   $(id).classList.toggle('active',active);
   $(id).setAttribute('aria-pressed',active);
@@ -1244,7 +1292,7 @@ $('home').onclick=()=>{
  homeBackup={camera:viewpoint(),layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
  $('undoView').hidden=false;
  hidden=new Set();$('glass').checked=false;$('search').value='';
- setLayers(initialLayers,initialPreset);angle=.61;pitch=.55;$('slice').value=1000;
+ setLayers(initialLayers,initialPreset);angle=ISO_ANGLE;pitch=ISO_PITCH;$('slice').value=1000;
  fit();list();select(null);persistLayers();
 };
 $('undoView').onclick=()=>{
@@ -1444,7 +1492,9 @@ function draw(pick=false){
  const translucent=obj=>$('glass').checked&&['vertical','wall'].includes(obj.type)&&!pick&&!mode;
  const order=$('glass').checked?[...drawables.filter(o=>!translucent(o)),...drawables.filter(translucent)]:drawables;
  for(const obj of order){
-  const cloud=obj.type==='cloud';
+  const cloud=obj.type==='cloud',edge=obj.variant==='edges';
+  const appearance=$('appearanceMode').value,classes=appearance==='classes';
+  if(edge&&(pick||appearance!=='edges'||detailView))continue;
   if(cloud&&obj.variant!==((mode||tool)?'':route?.detail?'detail':alignmentView))continue;
   if(pick&&!obj.ranges)continue;
   if(scan?!cloud:(split||mode)?!(obj.ranges||(split&&cloud)):!layers[obj.type])continue;
@@ -1454,8 +1504,10 @@ function draw(pick=false){
   }
   if(obj.type==='guide'&&(!layers[obj.variant.kind]||obj.variant.ids.some(id=>hidden.has(id))))continue;
   gl.bindVertexArray(obj.vao);
-  gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?((mode||tool)?(mode==='labels'?4:1):classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
-  gl.uniform3fv(U.color,obj.variant==='infill'?[.29,1,.75]:obj.type==='guide'?[1,.77,.26]:colors[obj.type]||[1,1,1]);
+  gl.uniform1i(U.objectColors,obj.objectColors&&!classes?1:0);
+  gl.uniform1i(U.mode,edge?8:pick?3:obj.type==='context'?5:cloud?((mode||tool)?(mode==='labels'?4:1):classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
+  gl.uniform3fv(U.color,edge?[.17,.18,.19]:obj.variant==='infill'&&classes?[.29,1,.75]:
+   obj.type==='guide'?[1,.77,.26]:(classes?classColors[obj.type]:null)||colors[obj.type]||[1,1,1]);
   if(obj.type==='audit'){
    gl.uniform3fv(U.color,obj.variant==='dense'?[.77,1,.27]:obj.variant==='second'?[.42,.65,1]:[.25,.84,.73]);
    gl.depthFunc(gl.LEQUAL);
@@ -1483,15 +1535,18 @@ function draw(pick=false){
    gl.depthRange(0,1);
    continue;
   }
+  if(edge){gl.depthFunc(gl.LEQUAL);gl.depthRange(0,.999998)}
+  const primitive=edge?gl.LINES:cloud?gl.POINTS:gl.TRIANGLES;
   let first=0;
   if(!mode&&hidden.size&&obj.ranges){
    for(const range of obj.ranges){
     if(!hidden.has(range.id))continue;
-    if(range.start>first)gl.drawArrays(gl.TRIANGLES,first,range.start-first);
+    if(range.start>first)gl.drawArrays(primitive,first,range.start-first);
     first=range.end;
    }
   }
-  if(first<obj.count)gl.drawArraysInstanced(cloud?gl.POINTS:gl.TRIANGLES,first,obj.count-first,obj.instances);
+  if(first<obj.count)gl.drawArraysInstanced(primitive,first,obj.count-first,obj.instances);
+  if(edge){gl.depthFunc(gl.LESS);gl.depthRange(0,1)}
   if(translucent(obj)){gl.disable(gl.BLEND);gl.depthMask(true)}
  }
  if(split)gl.disable(gl.SCISSOR_TEST);
@@ -2160,6 +2215,7 @@ function list(){
   btn.dataset.name=normalizeQuery(types[o.type]+' '+(o.columnGroup||''));
   const dim=o.profile==='I'?o.length.toFixed(2)+' м':['pipe','bend','shell'].includes(o.type)?'Ø '+Math.round(o.radius*2000)+' мм':o.area.toFixed(2)+' м²';
   btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(off?'Слой выкл.':hidden.has(o.id)?'Скрыт':dim)+'</span>';
+  if(o.cad?.color&&$('appearanceMode').value!=='classes')btn.querySelector('.dot').style.backgroundColor='rgb('+o.cad.color.map(v=>Math.round(v*255)).join(',')+')';
   btn.onclick=()=>{
    if(off){const input=document.querySelector('#layers .'+layerOf(o))?.closest('label').querySelector('input');if(input&&!input.checked)input.click()}
    select(o.id);
@@ -2229,6 +2285,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   objectMesh(k);
   if(k==='beam'||k==='column')objectMesh(k,true);
  }
+ for(const k of kinds)catalogEdges(k);
  (data.frameGaps||[]).forEach(gapGuides);
  mesh('cloud',points,{rgb:data.semantic?unpack(data.semantic.rgb,Uint8Array):null});
  layers={guide:false,context:!!data.patches,cloud:!site&&!data.patches&&!data.surface&&!data.objects.length,site:site&&!data.objects.length,beam:true,column:true,shell:true,pipe:true,bend:true,vertical:true,horizontal:true,wall:true,slab:true,member:true,surface:!!data.surface};
@@ -2376,7 +2433,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(!keepCamera){openPanel('scene');$('inspector').scrollTop=0}
  if(keepCamera){list();draw();return}
  $('slice').value=1000;
- angle=building ? .34 : .61;pitch=building ? .34 : .55;fit();
+ angle=building ? .34 : ISO_ANGLE;pitch=building ? .34 : ISO_PITCH;fit();
  if(!location.hash)restoreLayers();
  list();draw();
  if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();
@@ -2714,13 +2771,17 @@ function orbitTo(a,p){
  }
  move(start);
 }
-$('iso').onclick=()=>orbitTo(.61,.55);
+$('iso').onclick=()=>orbitTo(ISO_ANGLE,ISO_PITCH);
 $('top').onclick=()=>orbitTo(-Math.PI/2,Math.PI/2);
 $('front').onclick=()=>orbitTo(-Math.PI/2,0);
 $('fit').onclick=()=>{if(data){remember();$('slice').value=1000;fit()}};
 $('resetSlice').onclick=()=>{$('slice').value=1000;cut()};
 $('slice').oninput=()=>{if(data)cut()};
 $('density').oninput=()=>draw();
+$('appearanceMode').onchange=()=>{
+ document.body.classList.toggle('class-colors',$('appearanceMode').value==='classes');
+ if(data){list();draw()}
+};
 $('save').onclick=save;
 $('run').onclick=load;
 $('station').onchange=()=>{
