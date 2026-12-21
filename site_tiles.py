@@ -371,7 +371,7 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
             out = csv.writer(stream,delimiter=";")
             out.writerow(["ID","Класс","Блок","X, м","Y, м","Z, м","Длина, м","Радиус, м",
                           "Точек в выборке","Медиана, мм","Блоки поиска","Станции","Проверочных точек","Три грани из 8 срезов",
-                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято"])
+                          "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято","Соседние поверхности"])
             for o in objects:
                 median = o["sampleMedian"]
                 check = o.get("steelCheck",o.get("levelCheck",{}))
@@ -382,7 +382,8 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                               check.get("points",""),check.get("common",""),
                               round(check["median"]*1000,2) if check.get("median") is not None else "","да",
                               round(o["area"],3) if "area" in o else "",
-                              check.get("checkedCells",""),o.get("footprint",{}).get("occupied","")])
+                              check.get("checkedCells",""),o.get("footprint",{}).get("occupied",""),
+                              " ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[]))])
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])

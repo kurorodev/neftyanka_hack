@@ -1,4 +1,4 @@
-"""Find broad horizontal observations shared by registered scans, in metres."""
+"""Find broad planar observations shared by registered scans, in metres."""
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -43,10 +43,11 @@ def cells(points,pitch=PITCH,offset=0.):
     return np.column_stack((np.floor(mx/pitch),np.floor(my/pitch),h,count,rms))[good]
 
 
-def station_votes(station,origin,basis):
+def station_votes(station,origin,basis,vertical=False):
     from recap import read_cloud
     stat = station.archive.stat()
-    key = sha256(repr((station,stat.st_size,stat.st_mtime_ns,LIMIT,RADIUS,PITCH,"v1")).encode())
+    pitch = FILE_PITCH if vertical else PITCH
+    key = sha256(repr((station,stat.st_size,stat.st_mtime_ns,LIMIT,RADIUS,pitch,"v1")).encode())
     for item in (origin,basis):
         key.update(np.asarray(item,dtype="<f8").tobytes())
     path = ROOT/".cache"/"site-planes"/(station.name+"-"+key.hexdigest()[:16]+".npz")
@@ -56,7 +57,7 @@ def station_votes(station,origin,basis):
         p = (p+np.subtract(station.origin,origin))@basis
         # Reserve one in five records before estimating the surface.
         test = np.arange(len(p))%5==4
-        votes = cells(p[~test])
+        votes = shifted_cells(p[~test]) if vertical else cells(p[~test])
         held = p[test]
         path.parent.mkdir(parents=True,exist_ok=True)
         with NamedTemporaryFile(dir=path.parent,delete=False) as out:
@@ -65,11 +66,11 @@ def station_votes(station,origin,basis):
     return path
 
 
-def collect(stations,origin,basis,progress=print):
+def collect(stations,origin,basis,vertical=False,progress=print):
     votes,paths = [],[]
     sampled = 0
     def read(station):
-        return station_votes(station,origin,basis)
+        return station_votes(station,origin,basis,vertical)
     with ThreadPoolExecutor(max_workers=3) as pool:
         for i,path in enumerate(pool.map(read,stations.values())):
             with np.load(path,allow_pickle=False) as data:
@@ -78,7 +79,8 @@ def collect(stations,origin,basis,progress=print):
                 votes.append(np.column_stack((v,np.full(len(v),i))))
             paths.append(path)
             if (i+1)%40==0:
-                progress(f"Горизонтальные поверхности · {i+1}/{len(stations)}")
+                kind = "Вертикальные" if vertical else "Горизонтальные"
+                progress(f"{kind} поверхности · {i+1}/{len(stations)}")
     return np.vstack(votes),paths,sampled
 
 
@@ -144,9 +146,12 @@ def protected(parts,basis,pitch):
     # and the unobserved intervals already flagged for joint inspection.
     planes,segments = [],[]
     for o in parts:
-        if o["type"]=="slab" and "footprint" in o:
+        if "footprint" in o and o["type"] in ("slab","wall"):
+            k = o["footprint"]["axis"]
+            if not np.allclose(np.asarray(o["basis"])[:,k],basis[:,2]):
+                continue
             mid = np.asarray(o["center"])@basis
-            low = np.rint((mid[:2]-np.asarray(o["size"][:2])/2)/pitch).astype(int)
+            low = np.rint((mid[:2]-np.asarray(o["size"])[[(k+1)%3,(k+2)%3]]/2)/pitch).astype(int)
             planes.append((mid[2],low,footprint_mask(o["footprint"])))
         if o["type"]=="pipe":
             for item in [o,*o.get("gapReviews",[])]:
@@ -236,8 +241,8 @@ def make_surface(coords,rows,held,names,basis,pitch):
                 blocks=[],sharedCells=shared,levelCheck=check)
 
 
-def recover(votes,held,names,basis,parts):
-    pitch = PITCH if names else FILE_PITCH
+def recover(votes,held,names,basis,parts,*,vertical=False):
+    pitch = PITCH if names and not vertical else FILE_PITCH
     minimum = int(np.ceil(MIN_AREA/pitch**2))
     planes,segments = protected(parts,basis,pitch)
     candidates = sorted(proposals(votes,bool(names),pitch,minimum),key=lambda x:-len(x[1]))
@@ -252,7 +257,7 @@ def recover(votes,held,names,basis,parts):
             if o is None:
                 continue
             surfaces.append(o)
-            planes.append((float(o["center"][2]),region.min(0),footprint_mask(o["footprint"])))
+            planes.append((float(o["center"]@basis[:,2]),region.min(0),footprint_mask(o["footprint"])))
     return surfaces
 
 
@@ -260,48 +265,130 @@ def ordered(p):
     return p[np.argsort(p[:,2])]
 
 
-def survey_surfaces(stations,origin,basis,parts):
+def survey_surfaces(stations,origin,basis,parts,*,vertical=False):
     from functools import lru_cache
-    v,paths,total = collect(stations,origin,basis)
+    v,paths,total = collect(stations,origin,basis,vertical)
     @lru_cache(maxsize=32)
     def held(i):
         with np.load(paths[i],allow_pickle=False) as data:
             return ordered(data["held"])
-    result = recover(v,held,list(stations),basis,parts)
+    result = recover(v,held,list(stations),basis,parts,vertical=vertical)
     held.cache_clear()
     return result,total
+
+
+def shifted_cells(points):
+    # Two height offsets protect returns split by a bin boundary. Each
+    # local height cluster contributes only its best-supported vote.
+    v = np.vstack([cells(points,pitch=FILE_PITCH,offset=offset)
+                   for offset in (0.,.015)])
+    if not len(v):
+        return v
+    v = v[np.lexsort((v[:,2],v[:,1],v[:,0]))]
+    start = np.r_[True,(np.diff(v[:,:2],axis=0)!=0).any(1)|(np.diff(v[:,2])>.020)]
+    group = np.cumsum(start)
+    order = np.lexsort((v[:,4],-v[:,3],group))
+    return v[order[np.r_[True,np.diff(group[order])!=0]]]
 
 
 def cloud_surfaces(points,basis,parts):
     q = points@basis
     reserve = np.arange(len(points))%5==4
     held = ordered(q[reserve])
-    # Two height offsets protect returns split by a bin boundary. Each
-    # local height cluster contributes only its best-supported vote.
-    v = np.vstack([cells(q[~reserve],pitch=FILE_PITCH,offset=offset)
-                   for offset in (0.,.015)])
-    if not len(v):
-        return []
-    v = v[np.lexsort((v[:,2],v[:,1],v[:,0]))]
-    start = np.r_[True,(np.diff(v[:,:2],axis=0)!=0).any(1)|(np.diff(v[:,2])>.020)]
-    group = np.cumsum(start)
-    order = np.lexsort((v[:,4],-v[:,3],group))
-    v = v[order[np.r_[True,np.diff(group[order])!=0]]]
+    v = shifted_cells(q[~reserve])
     return recover(np.column_stack((v,np.zeros(len(v)))),lambda _:held,[],basis,parts)
 
 
+def wall_frame(points):
+    """Estimate one dominant yaw from fitting points, independently of the tile grid."""
+    from geometry import frame
+    # Keep the same reserve as cloud_surfaces. Cap the normal estimation cost.
+    train = points[np.arange(len(points))%5!=4]
+    if len(train)<100:
+        return np.eye(3)
+    sample = train[::max(1,(len(train)+79999)//80000)]
+    basis = frame(sample)[2]
+    # Snap to cardinal axes within 0.03 degrees to avoid splitting aligned grids.
+    return np.eye(3) if abs(basis[0,0]*basis[1,0])<.0005 else basis
+
+
+def wall_surfaces(points,origin,basis,parts,stations=None):
+    """Fit in two right-handed frames, then restore the common building axes."""
+    walls = []
+    for axis in (0,1):
+        order = [(axis+1)%3,(axis+2)%3,axis]
+        local = basis[:,order]
+        if stations is None:
+            items = cloud_surfaces(points,local,parts)
+        else:
+            items,_ = survey_surfaces(stations,origin,local,parts,vertical=True)
+        for o in items:
+            o.update(type="wall",method="wall-grid",basis=basis,size=o["size"][np.argsort(order)])
+            o["footprint"]["axis"] = axis
+            walls.append(o)
+    return walls
+
+
+def adjacent_edges(items):
+    """Count contiguous observed edge length using only checked cells on both faces."""
+    from itertools import combinations
+    grids = []
+    for o in items:
+        fp,check = o["footprint"],o["levelCheck"]
+        axis = fp["axis"]
+        uv = [(axis+1)%3,(axis+2)%3]
+        mask = footprint_mask(dict(shape=fp["shape"],occupied=check["checkedCells"],rects=check["rects"]))
+        step = o["size"][uv]/fp["shape"]
+        mid = o["center"]@o["basis"]
+        low = mid-o["size"]/2
+        grids.append((o,axis,mid,low,uv,step,mask))
+    def near(grid,other,along):
+        _,axis,mid,low,uv,step,mask = grid
+        k = uv.index(other[1])
+        edge = other[2][other[1]]
+        # A confirmed cell must reach the intersection within 2 cm.
+        centers = low[other[1]]+(np.arange(mask.shape[k])+.5)*step[k]
+        strip = np.abs(centers-edge)<=step[k]/2+.02
+        present = np.moveaxis(mask,k,0)[strip].any(axis=0)
+        scale = round(step[1-k]/PITCH)
+        return np.flatnonzero(np.repeat(present,scale))+round(low[along]/PITCH)
+    count = 0
+    for a,b in combinations(grids,2):
+        if a[1]==b[1]:
+            continue
+        along = 3-a[1]-b[1]
+        common = np.intersect1d(near(a,b,along),near(b,a,along))
+        if len(common)<10:
+            continue
+        runs = np.split(common,np.flatnonzero(np.diff(common)>1)+1)
+        shared = sum(len(r) for r in runs if len(r)>=6)
+        if shared<10:
+            continue
+        for src,dst in ((a,b),(b,a)):
+            src[0]["footprint"]["neighbours"].append(dict(id=dst[0]["id"],shared=round(shared*PITCH,3)))
+        count += 1
+    return count
+
+
 def add_levels(parts,points,origin,basis,meta,cloud=None):
+    stations = None
     if cloud is None:
         from recap import catalog
-        found,total = survey_surfaces(catalog(ROOT)[0],origin,basis,parts)
+        stations = catalog(ROOT)[0]
+        found,total = survey_surfaces(stations,origin,basis,parts)
     else:
+        basis = wall_frame(points)
         found = cloud_surfaces(points,basis,parts)
         total = len(points)
+    walls = wall_surfaces(points,origin,basis,parts,stations)
     begin = max((o["id"] for o in parts),default=0)+1
-    for i,o in enumerate(found,begin):
+    for i,o in enumerate(found+walls,begin):
         o["id"] = i
         parts.append(o)
-    meta["levelGrid"] = dict(sampled=total,added=len(found),pitch=PITCH if cloud is None else FILE_PITCH,
-                             area=round(sum(o["area"] for o in found),3),
-                             occupied=sum(o["footprint"]["occupied"] for o in found),
-                             checkedCells=sum(o["levelCheck"]["checkedCells"] for o in found))
+    meta["surfaceEdges"] = adjacent_edges(found+walls)
+    for name,items,pitch in (("levelGrid",found,PITCH if stations else FILE_PITCH),
+                             ("wallGrid",walls,FILE_PITCH)):
+        meta[name] = dict(sampled=total,added=len(items),pitch=pitch,
+                          area=round(sum(o["area"] for o in items),3),
+                          occupied=sum(o["footprint"]["occupied"] for o in items),
+                          checkedCells=sum(o["levelCheck"]["checkedCells"] for o in items))

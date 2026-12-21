@@ -71,7 +71,13 @@ class Blocks(unittest.TestCase):
         result=assemble(detect(*data,20.,2.),points,basis,meta,origin=origin,cloud=ROOT/'Sample-workshop.laz')
         self.assertEqual(len(meta["tiles"]),4)
         self.assertEqual(Counter(o["type"] for o in result),
-                         dict(column=6,beam=3,shell=1,pipe=6,bend=3,slab=2))
+                         dict(column=6,beam=3,shell=1,pipe=6,bend=3,slab=2,wall=2))
+        walls=sorted((o for o in result if o["type"]=="wall"),key=lambda o:o["area"])
+        for wall,area in zip(walls,(40.,60.)):
+            self.assertLessEqual(wall["area"],area)
+            self.assertGreater(wall["area"],.90*area)
+            self.assertEqual(len(wall["footprint"]["neighbours"]),2)
+        self.assertEqual(meta["surfaceEdges"],3)
         planes=sorted((o for o in result if o["type"]=="slab"),key=lambda o:o["center"][2])
         self.assertAlmostEqual(planes[0]["center"][2]+origin[2],0.,places=3)
         self.assertTrue(85.<planes[0]["area"]<=96.)

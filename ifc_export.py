@@ -175,13 +175,20 @@ def build(scene, objects):
             fp = o["footprint"]
             prop("ObservedArea", "IfcAreaMeasure", positive(o["area"]))
             prop("GridCoverage", "IfcRatioMeasure", float(fp["occupied"]/np.prod(fp["shape"])))
-            if o.get("method")=="level-grid":
+            if o.get("method") in ("wall-grid","level-grid"):
                 audit = o["levelCheck"]
                 prop("CellsFromMultipleScans", "IfcInteger", int(o["sharedCells"]))
                 prop("HeldOutCells", "IfcInteger", int(audit["checkedCells"]))
                 prop("HeldOutSupport", "IfcInteger", int(audit["within"]))
                 prop("HeldOutMedian", "IfcLengthMeasure", float(audit["median"]))
-                prop("ObservedElevation", "IfcLengthMeasure", float(origin[2]+o["center"][2]))
+                z = float(origin[2]+o["center"][2])
+                if kind=="wall":
+                    prop("ObservedBottom", "IfcLengthMeasure", z-float(o["size"][2])/2)
+                    prop("ObservedTop", "IfcLengthMeasure", z+float(o["size"][2])/2)
+                else:
+                    prop("ObservedElevation", "IfcLengthMeasure", z)
+                if fp["neighbours"]:
+                    prop("AdjacentSurfaceIDs", "IfcText", ", ".join(str(n["id"]) for n in fp["neighbours"]))
             elif o.get("method")=="joint-plane":
                 prop("NearbyPipeIDs", "IfcText", ", ".join(map(str,o["nearPipes"])))
                 prop("CellsFromMultipleScans", "IfcInteger", int(o["sharedCells"]))
