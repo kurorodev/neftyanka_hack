@@ -22,6 +22,13 @@ async function checkViewer(browser) {
   await page.waitForSelector('#busy', { state: 'hidden' });
 
   // Desktop docking, visibility and context actions.
+  await click('#menus summary');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.getAttribute('#menus :focus', 'data-command'), 'upload');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.innerText('#menus details[open] summary'), 'Вид');
+  await escape();
+  assert.ok(await page.isVisible('#menus summary:focus'));
   const canvasWidth = await page.locator('#view').evaluate(el => el.clientWidth);
   await page.keyboard.press('F4');
   assert.ok(await page.locator('#view').evaluate(el => el.clientWidth) > canvasWidth);
@@ -55,13 +62,19 @@ async function checkViewer(browser) {
   }
 
   await tab('objects');
+  for (const [query, count] of [['Трубы', 6], ['Ø 340', 3], ['⌀340 мм', 3]]) {
+    await page.fill('#search', query);
+    assert.equal(await page.innerText('#total'), count + ' из 27');
+    assert.equal(await page.locator('#items button:visible').count(), count);
+  }
   for (const q of ['1', '#1', 'труба 1', 'Труба № 1']) {
     await page.fill('#search', q);
     assert.equal(await page.locator('#items button:visible').count(), 1);
   }
-  await click('#items button:visible');
+  await page.press('#search', 'Enter');
   await click('#inspectRoute');
   assert.equal(await page.locator('#items button:visible').count(), 3);
+  assert.match(await page.innerText('#docView'), /Трасса/);
   assert.ok(await page.isVisible('#backRoute'));
   await escape();
   assert.equal(await page.inputValue('#search'), 'Труба № 1');
@@ -69,6 +82,13 @@ async function checkViewer(browser) {
   await click('#hide');
   assert.equal(JSON.parse(await download('#save', 26)).objects.length, 26);
   assert.deepEqual(await download('#ifc', 22), ifc);
+  await page.selectOption('#scope', 'hidden');
+  assert.equal(await page.innerText('#total'), '1 из 27');
+  await click('#restoreHidden');
+  assert.equal(await page.innerText('#total'), '0 из 27');
+  assert.ok(await page.isHidden('#restoreHidden'));
+  await click('#clearFind');
+  assert.equal(JSON.parse(await download('#save', 27)).objects.length, 27);
   await click('#home');
   await tab('layerSection');
   await page.locator('#slice').press('Home');
@@ -83,10 +103,12 @@ async function checkViewer(browser) {
   await click('#home');
   await tab('scene');
   await click('#compare');
-  await page.locator('#divider').press('ArrowRight');
+  assert.ok(await page.isVisible('#divider:focus'));
+  await page.keyboard.press('ArrowRight');
   assert.equal(await page.inputValue('#divider'), '51');
   await escape();
 
+  await click('#pan');
   await click('#measure');
   // Project two actual samples using the current camera, then click them.
   const positions = await page.evaluate(() => [200, 400].map(i => {
@@ -96,8 +118,12 @@ async function checkViewer(browser) {
   }));
   for (const [x, y] of positions) await page.mouse.click(x, y);
   assert.ok(await page.isVisible('#markers line'));
-  assert.match(await page.innerText('#stopTool'), /≈ .* м/);
+  assert.match(await page.innerText('#toolPrompt'), /≈ .* м/);
+  await click('#clearMeasure');
+  assert.ok(await page.isHidden('#markers line'));
   await escape();
+  assert.equal(await page.getAttribute('#pan', 'aria-pressed'), 'true');
+  await click('#pointer');
   await click('#present');
   for (let i = 1; i <= 5; i++) {
     assert.equal(await page.innerText('#step'), 'Этап ' + i + ' / 5');

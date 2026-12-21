@@ -619,8 +619,6 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  #projectList button small{margin-left:auto}
  #bar button svg{pointer-events:none}
  #inspector #job:not([hidden]){position:relative}
- #items details[data-group="pipe"]{order:-2}
- #items details[data-group="bend"]{order:-1}
  #items{display:flex;flex-direction:column}
  #items details:not([open])>button{display:none}
  #info .evidence{display:flow-root}
@@ -681,6 +679,60 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  body.importing #stage{grid-area:2/2}
  body.importing #leftGrip,body.importing #rightGrip{display:none}
 }
+/* Search and filters affect the tree only. */
+#finder{display:grid;gap:6px;margin:10px 0}
+#finder #search,#finder #scope{width:100%;margin:0;min-width:0}
+#finder #search{cursor:text}
+#finder #scope{background-color:#2a303a}
+#clearFind{color:#abd5ff;background:none;border:0;text-align:left;padding:2px}
+#matches:not(:empty){padding:8px;color:#ffcf94}
+#items summary small{font-variant-numeric:tabular-nums}
+#viewSettings{display:flex;flex-direction:column}
+#presetHint{order:1;margin:0 12px 10px;color:var(--muted)}
+#stages button.active[aria-pressed=false]{background:var(--field);color:var(--ink);box-shadow:none}
+#toolStrip{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px;padding:8px 10px;background:#232932;border:1px solid #495361;border-radius:5px;z-index:3}
+#toolStrip #stopTool{position:static;transform:none;width:auto;margin:0;max-width:100%;font-size:13px;border-radius:3px;padding:7px 10px;background:#3a4655}
+#toolPrompt{padding:0 6px;font-size:14px}
+#view.measuring{cursor:crosshair!important}
+@media(min-width:761px){
+ #finder{margin:8px 12px}
+ #finder #scope{padding:5px 8px}
+ #inspector #objects{padding-bottom:10px}
+ #treeRoot{margin:0}
+ #items summary span{white-space:normal;overflow-wrap:anywhere}
+ #items summary{padding-block:5px}
+ #statusBar #restoreHidden{color:#b4d7f4}
+ #bar #undo:disabled{opacity:.42}
+ #inspector #layers label{line-height:1.55}
+ #inspector #layers .count{color:#d2dfef}
+ #inspector #layers input{width:16px;height:16px}
+ #docView{overflow:hidden;text-overflow:ellipsis}
+ #docName{min-width:0}
+ #treeRoot svg{flex-shrink:0}
+ #state{max-width:210px}
+ #mouseHint{overflow:hidden;text-overflow:ellipsis;min-width:0}
+ #items button:focus-visible,#menus button:focus-visible{outline-offset:-2px}
+ #inspector{scroll-padding-top:115px}
+ #inspector #objects .row h2{font-weight:550}
+ #info .propTable>div{line-height:1.35}
+ #info .propTable>div:first-child{border-top:1px solid var(--line)}
+ #info .propTable b,#info .propTable span{padding-block:5px}
+ #info #zoom,#info #hide{padding:6px 5px}
+ #info .row{gap:6px}
+ #info .wide{padding-block:6px}
+ #clipping:has(#cutPlane[hidden]){display:none}
+ @media(max-width:1100px){
+  #items summary span{line-height:1.2}
+  #items summary .eye{margin-left:3px}
+  #docView{display:block;max-width:45%;padding:0 6px}
+  #docName{flex:1}
+ }
+}
+@media(max-width:900px){
+ #toolStrip{width:max-content;max-width:96%;bottom:8px;padding:6px}
+ #toolPrompt{width:100%;text-align:center}
+ [data-tool] .zoom{top:68px;bottom:auto}
+}
 </style></head>
 <body>
 <header>
@@ -732,6 +784,7 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
 <div id="statusBar">
  <button id="backRoute" hidden></button>
  <button id="sliceNotice" hidden></button>
+ <button id="restoreHidden" hidden></button>
  <button id="undoView" hidden>↶ Вернуть вид</button>
 </div>
 <div id="splitPane" hidden>
@@ -739,7 +792,11 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
  <input id="divider" aria-label="Граница скана и модели" type="range" min="0" max="100" value="50">
 </div>
 <svg id="markers" hidden><line/><circle r="5"/><circle r="5"/></svg>
-<button id="stopTool" hidden></button>
+<div id="toolStrip" hidden>
+ <span id="toolPrompt" role="status"></span>
+ <button id="clearMeasure" hidden>Сбросить</button>
+ <button id="stopTool" title="Завершить инструмент (Esc)">Готово</button>
+</div>
 <div id="tour" hidden>
  <div><small id="step"></small><h2 id="stepTitle"></h2><p id="stepText"></p></div>
  <div class="row"><button id="prev" aria-label="Назад">←</button><button id="next" class="primary">Далее</button><button id="leave">Выйти</button></div>
@@ -830,7 +887,14 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
 <input type="range" min="0" max="1000" value="1000" id="slice" aria-label="Срез по высоте"></div>
 <div class="row gap" id="pointSize" hidden><span>Размер точек</span><input type="range" min="1" max="6" value="2" id="density" aria-label="Размер точек" style="width:115px"></div></section>
 <section id="objects" hidden><div class="row"><h2>Состав модели</h2><small id="total"></small></div>
-<input type="search" id="search" aria-label="Поиск по типу или номеру объекта" placeholder="Тип или номер объекта">
+<div id="finder">
+ <input type="search" id="search" aria-label="Номер, тип или диаметр" placeholder="Труба, № 1 или Ø 340" autocomplete="off">
+ <select id="scope" aria-label="Фильтр объектов">
+  <option value="all">Все объекты</option><option value="visible">Включены в модели</option><option value="hidden">Скрыты или слой выключен</option>
+  <option value="ifc">В файле IFC</option><option value="excluded">Не вошли в IFC</option>
+ </select>
+ <button id="clearFind" hidden>Сбросить фильтры</button>
+</div>
 <div class="desk" id="treeRoot"></div><div id="matches" class="sub" role="status"></div><div id="items"></div></section>
 <section id="checks"><h2>Проверка модели</h2>
  <p class="sub">Выберите элемент на модели, чтобы сверить его размеры с точками скана.</p>
@@ -847,14 +911,14 @@ body.contrast #bar button,body.contrast #items button,body.contrast #items summa
    <div class="groupTitle">Документ</div><div id="fileProps"></div>
    <div class="groupTitle">Обработка</div><div id="numbers"></div>
   </div>
-  <div id="viewSettings"></div>
+  <div id="viewSettings"><p id="presetHint" class="sub"></p></div>
   <div id="clipping"></div>
  </div>
 </div>
 <div id="leftGrip" class="grip desk" title="Изменить ширину навигатора"></div>
 <div id="rightGrip" class="grip desk" title="Изменить ширину свойств"></div>
 </main>
-<footer><span class="desk" id="state"></span><span class="local">Локальная обработка</span><span class="mouse">Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span><span id="magnification" class="desk"></span></footer>
+<footer><span class="desk" id="state"></span><span class="local">Локальная обработка</span><span class="mouse" id="mouseHint">Левая кнопка — вращение &nbsp; · &nbsp; Правая — сдвиг &nbsp; · &nbsp; Колесо — масштаб</span><span id="coords"></span><span id="magnification" class="desk"></span></footer>
 <script>
 "use strict";
 const config=/*CONFIG*/null;
@@ -1321,7 +1385,6 @@ function openPanel(name){
 }
 for(const button of tabs)button.onclick=()=>{
  openPanel(button.dataset.panel);
- if(activePanel==='objects')$('search').focus({preventScroll:true});
 };
 function normalizeQuery(q){
  return q.toLowerCase().replace(/[#№]/g,' ').replace(/\s+/g,' ').trim();
@@ -1365,6 +1428,10 @@ function readExport(encoded){
   const text=atob(encoded);
   for(const m of text.matchAll(/=IFC(?:BEAM|COLUMN|PIPESEGMENT|PIPEFITTING|BUILDINGELEMENTPROXY)\([^\n]*? #([0-9]+)'/g))ifcIds.add(Number(m[1]));
  }
+ for(const option of $('scope').options){
+  if(['ifc','excluded'].includes(option.value))option.disabled=!encoded;
+ }
+ if($('scope').selectedOptions[0]?.disabled)$('scope').value='all';
  $('totals').textContent='Кандидатов · '+format(data.objects.length)+(encoded?'   /   В IFC · '+format(ifcIds.size):'');
 }
 function explainExport(){
@@ -1412,13 +1479,14 @@ $('undo').onclick=()=>{if(historyViews.length)restoreView(historyViews.pop());$(
 function routeStart(){
  stopMotion();
  $('glassLabel').hidden=true;
- const query=$('search').value;$('search').value='';
- return {layers,hidden,focus,span,pitch,angle,slice:$('slice').value,query};
+ const query=$('search').value,scope=$('scope').value;resetFilters();
+ return {layers,hidden,focus,span,pitch,angle,slice:$('slice').value,query,scope};
 }
 function isolateObject(o){
  route=routeStart();
  hidden=new Set(data.objects.filter(p=>p.id!==o.id).map(p=>p.id));
  layers={[layerOf(o)]:true};
+ route.kind='Изоляция';
  $('backRoute').textContent='← Вся сцена · '+types[o.type]+' № '+o.id;
  $('backRoute').hidden=false;$('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;
  frameObject(o);list();select(o.id);
@@ -1455,15 +1523,15 @@ function setLayers(values,preset){
 $('home').onclick=()=>{
  if(!data)return;
  if(route)$('backRoute').click();
- homeBackup={camera:viewpoint(),layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
+ homeBackup={camera:viewpoint(),layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,scope:$('scope').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
  $('undoView').hidden=false;
- hidden=new Set();$('glass').checked=false;$('search').value='';
+ hidden=new Set();$('glass').checked=false;resetFilters();
  setLayers(initialLayers,initialPreset);angle=.61;pitch=.55;$('slice').value=1000;
  fit();list();select(null);persistLayers();
 };
 $('undoView').onclick=()=>{
  const v=homeBackup;homeBackup=null;$('undoView').hidden=true;
- setLayers(v.layers,v.preset);hidden=v.hidden;$('glass').checked=v.glass;$('search').value=v.query;
+ setLayers(v.layers,v.preset);hidden=v.hidden;$('glass').checked=v.glass;$('search').value=v.query;$('scope').value=v.scope;
  restoreView(v.camera);list();select(v.selected);persistLayers();
 };
 
@@ -1551,6 +1619,7 @@ function switchPointer(hand){
  panning=hand;
  $('pan').setAttribute('aria-pressed',hand);$('pointer').setAttribute('aria-pressed',!hand);
  canvas.style.cursor=hand?'grab':'default';
+ if(data)updateStatus();
 }
 $('pointer').onclick=()=>switchPointer(false);
 $('pan').onclick=()=>switchPointer(true);
@@ -1575,7 +1644,7 @@ function refreshProject(){
  document.title=$('docName').textContent+' — Ось BIM';
 }
 function addDimensions(o){
- const fields=[['Тип',types[o.type]],['Номер',o.id],['Входит в IFC',$('ifc').hidden?'Нет файла':ifcIds.has(o.id)?'Да':'Нет']];
+ const fields=[['Слой',types[layerOf(o)]],['Видимость',hidden.has(o.id)?'Скрыт':'Включён'],['Входит в IFC',$('ifc').hidden?'Нет файла':ifcIds.has(o.id)?'Да':'Нет']];
  if(o.radius)fields.push(['Диаметр',Math.round(o.radius*2000)+' мм']);
  if(o.length)fields.push(['Длина',o.length.toLocaleString('ru-RU',{maximumFractionDigits:3})+' м']);
  if(o.area)fields.push(['Площадь',o.area.toLocaleString('ru-RU',{maximumFractionDigits:2})+' м²']);
@@ -1615,9 +1684,11 @@ function appendToTree(btn,o,off){
 }
 function updateStatus(){
  if(!desktop.matches)return;
- const view=document.querySelector('#stages .active')?.textContent||'Свой набор слоёв';
+ const view=route?(route.kind||'Проверка'):document.querySelector('#stages .active')?.textContent||'Выбранные слои';
  const proj=document.querySelector('#angles .active')?.textContent||'Произвольный вид';
- for(const [id,text] of [['docView',proj+'   /   '+view],['state',selected?'Выбрано  № '+selected:tool==='measure'?'Измерение':tool==='compare'?'Сравнение':route?'Проверка':'Готово'],['magnification','Масштаб  '+Math.round(homeSpan/span*100)+' %']]){
+ const status=tool==='measure'?'Измерение':tool==='compare'?'Сравнение':selected?(hidden.has(selected)?'Скрыт':'Выбран')+' № '+selected:route?view:panning?'Панорама':'Готово';
+ const hint=tool==='measure'?'Щелчок — выбрать точку  ·  Esc — выйти':tool==='compare'?'Перетащите границу  ·  Esc — выйти':panning?'Перетаскивание — сдвиг  ·  V — выбор':'ЛКМ — выбор и вращение  ·  ПКМ — меню и сдвиг  ·  Колесо — масштаб';
+ for(const [id,text] of [['docView',proj+'   /   '+view],['state',status],['mouseHint',hint],['magnification','Масштаб  '+Math.round(homeSpan/span*100)+' %']]){
   if($(id).textContent!==text)$(id).textContent=text;
  }
 }
@@ -1650,13 +1721,14 @@ const commands={
  'Файл':[['Импорт скана','upload'],['Экспорт…','export','E'],['Показ модели','present','P']],
  'Вид':[['Предыдущий ракурс','undo','B'],['Вписать сцену','fit','F'],['Исходный вид','home','Shift+F'],['Изометрия','iso','1'],['Сверху','top','2'],['Спереди','front','3'],['Сетка','grid','G'],['Выноски','tags','A'],['Повышенный контраст','contrast']],
  'Модель':[['Выбор и вращение','pointer','V'],['Панорамирование','pan','H'],['Найти объект','find','/'],['Вписать деталь','zoom'],['Изолировать','isolate'],['Показать трассу','inspectRoute'],['Вернуть сцену','backRoute']],
- 'Анализ':[['Сравнить со сканом','compare','C'],['Измерить расстояние','measure','M'],['Проверка модели','checksTab'],['Слои и срез','layersTab']],
+ 'Анализ':[['Сравнить со сканом','compare','C'],['Измерить расстояние','measure','M'],['Проверка модели','checksTab'],['Видимость слоёв','layersTab'],['Срез по высоте','sliceTab']],
  'Окно':[['Навигатор','leftToggle','F2'],['Свойства','rightToggle','F3'],['Скрыть / показать панели','clean','F4'],['Сбросить компоновку','layout']],
  'Справка':[['Быстрые команды','shortcuts','?']]
 };
 const menuActions={
  find:()=>{setDock('left',true);openPanel('objects');$('search').focus();$('search').select()},
  checksTab:()=>{setDock('left',true);openPanel('checks')},
+ sliceTab:()=>{setDock('right',true);$('slice').focus()},
  layersTab:()=>{setDock('left',true);openPanel('layerSection')},
  clean:()=>{const show=document.body.matches('.leftClosed,.rightClosed');setDock('left',show);setDock('right',show)},
  layout:()=>{for(const side of ['left','right']){document.body.style.removeProperty('--'+side+'Width');setDock(side,true)}},
@@ -1700,6 +1772,24 @@ $('items').oncontextmenu=event=>{
 };
 window.addEventListener('blur',closeMenus);
 window.addEventListener('resize',closeMenus);
+function navigateMenus(e){
+ const active=$('menus').querySelector('details[open]');
+ const panel=!$('objectMenu').hidden?$('objectMenu'):active;
+ if(!panel)return false;
+ const items=[...panel.querySelectorAll('button:not(:disabled)')];
+ const i=items.indexOf(document.activeElement);
+ if(e.key==='Tab'){closeMenus();return false}
+ if(active&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  const menus=[...$('menus').children];
+  const next=menus[(menus.indexOf(active)+(e.key==='ArrowRight'?1:-1)+menus.length)%menus.length];
+  next.querySelector('summary').click();
+  next.querySelector('button:not(:disabled)')?.focus();
+ }else if(items.length&&['ArrowUp','ArrowDown'].includes(e.key)){
+  const j=e.key==='ArrowDown'?i+1:i<0?items.length-1:i-1;
+  items[(j+items.length)%items.length].focus();
+ }else return false;
+ e.preventDefault();return true;
+}
 function closeMenus(){
  $('objectMenu').hidden=true;
  for(const el of $('menus').querySelectorAll('details'))el.open=false;
@@ -1729,11 +1819,15 @@ for(const [title,entries] of Object.entries(commands)){
 document.addEventListener('pointerdown',e=>{if(!$('menus').contains(e.target)&&!$('objectMenu').contains(e.target))closeMenus()});
 document.addEventListener('keydown',e=>{
  if(!desktop.matches||tool||tourState||!data||!$('importBox').hidden||document.querySelector('dialog[open]'))return;
- if(e.key==='Escape'&&(!$('objectMenu').hidden||$('menus').querySelector('[open]'))){closeMenus();e.stopImmediatePropagation();return}
+ if(navigateMenus(e))return;
+ if(e.key==='Escape'&&(!$('objectMenu').hidden||$('menus').querySelector('[open]'))){
+  const opener=$('menus').querySelector('[open] summary');closeMenus();opener?.focus();
+  e.stopImmediatePropagation();return;
+ }
  if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea'))return;
- const key=e.shiftKey&&e.code==='KeyF'?'shift+f':e.code.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();
+ const key=e.key==='?'?'?':e.shiftKey&&e.code==='KeyF'?'shift+f':e.code.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();
 
- if(keyMap.has(key)){e.preventDefault();if(!e.repeat)execute(keyMap.get(key))}
+ if(keyMap.has(key)&&available(keyMap.get(key))){e.preventDefault();if(!e.repeat)execute(keyMap.get(key))}
 },true);
 function projectBreakdown(){
  const host=$('projectList');
@@ -1754,7 +1848,7 @@ function projectBreakdown(){
   action.querySelector('small').textContent=format(count);
   action.onclick=()=>{
    if(route)$('backRoute').click();
-   openPanel('objects');$('search').value='';filterObjects();
+   openPanel('objects');resetFilters();filterObjects();
    const group=$('items').querySelector('[data-group="'+kind+'"]');
    if(group){expanded.add(kind);group.open=true;group.scrollIntoView({block:'nearest'})}
   };
@@ -1774,20 +1868,29 @@ function startTool(name){
  span*=canvas.clientHeight/toolView.height;
  $('divider').value=50;
  $('splitPane').hidden=name!=='compare';$('markers').toggleAttribute('hidden',name!=='measure');
- $('stopTool').hidden=false;
- $('stopTool').focus({preventScroll:true});
- $('stopTool').textContent=name==='compare'?'Завершить сравнение ×':'Выберите две точки скана ×';
+ $('toolStrip').hidden=false;
+ $('clearMeasure').hidden=true;
+ $('view').classList.toggle('measuring',name==='measure');
+ $('toolPrompt').textContent=name==='compare'?'Перемещайте разделитель для сравнения':'Выберите первую точку скана';
+ $('stopTool').textContent=name==='compare'?'Завершить сравнение':'Завершить замер';
+ $(name==='compare'?'divider':'stopTool').focus({preventScroll:true});
  draw();
 }
 function endTool(restore=true){
+ const opener=$(tool);
  tool='';delete document.body.dataset.tool;
  $('markers').setAttribute('hidden','');
- $('splitPane').hidden=$('stopTool').hidden=true;
- if(restore){stopMotion();span*=canvas.clientHeight/toolView.height;draw()}
+ $('splitPane').hidden=$('toolStrip').hidden=true;
+ $('view').classList.remove('measuring');
+ if(restore){stopMotion();span*=canvas.clientHeight/toolView.height;draw();opener?.focus({preventScroll:true})}
 }
 $('compare').onclick=()=>startTool('compare');
 $('measure').onclick=()=>startTool('measure');
 $('stopTool').onclick=()=>endTool();
+$('clearMeasure').onclick=()=>{
+ anchors=[];$('clearMeasure').hidden=true;
+ $('toolPrompt').textContent='Выберите первую точку скана';$('stopTool').focus({preventScroll:true});draw();
+};
 $('divider').oninput=()=>draw();
 function project(p,cameraAxes,shift){
  const d=add(p,mul(focus,-1)),h=canvas.clientHeight;
@@ -1820,10 +1923,14 @@ function measurePoint(e){
   const d=u*u+v*v,z=dx*eye[0]+dy*eye[1]+dz*eye[2];
   if(d<best||(d===best&&z>depth)){index=i;best=d;depth=z}
  }
- if(index<0){$('stopTool').textContent='Нет точки рядом. Выберите точку скана ×';return}
+ if(index<0){
+  if(anchors.length!==2)$('toolPrompt').textContent='Нет точки рядом. Щёлкните по облаку.';
+  return;
+ }
  if(anchors.length===2)anchors=[];
  anchors.push([...points.subarray(index,index+3)]);
- $('stopTool').textContent=anchors.length===1?'Выберите вторую точку ×':'По выборке ≈ '+Math.hypot(...add(anchors[0],mul(anchors[1],-1))).toFixed(3).replace('.',',')+' м · Закрыть ×';
+ $('clearMeasure').hidden=false;
+ $('toolPrompt').textContent=anchors.length===1?'Выберите вторую точку':'По выборке ≈ '+Math.hypot(...add(anchors[0],mul(anchors[1],-1))).toFixed(3).replace('.',',')+' м';
  draw();
 }
 
@@ -1886,7 +1993,7 @@ $('next').onclick=()=>tourState.index===tourState.steps.length-1?endTour():showS
 $('prev').onclick=()=>showStep(tourState.index-1);
 $('leave').onclick=()=>endTour();
 document.addEventListener('keydown',e=>{
- if($('downloads').open)return;
+ if($('downloads').open||$('keys').open)return;
  if(!$('importBox').hidden){
   if(e.key==='Escape'&&!$('closeImport').hidden)$('closeImport').click();
   if(e.key==='Tab'&&data){
@@ -1905,28 +2012,83 @@ document.addEventListener('keydown',e=>{
  if(e.key!=='Escape')return;
  if(tool)endTool();
  else if(route)$('backRoute').click();
- else if(e.target===$('search')&&$('search').value)return;
+ else if(e.target===$('search')){
+  if($('search').value){e.preventDefault();$('search').value='';filterObjects()}
+  else $('search').blur();
+ }
  else if(selected)select(null);
+ else if(panning)switchPointer(false);
 
 });
+function resetFilters(){
+ $('search').value='';$('scope').value='all';
+}
+function enableLayer(o){
+ const input=$('layers').querySelector('[data-kind="'+layerOf(o)+'"]');
+ if(input&&!input.checked)input.click();
+}
+const viewDescriptions={
+ envelope:'Основные плоскости здания, трубы и каркас.',
+ overview:'Рельеф скана с распознанными объектами.',
+ points:'Исходные точки без разметки.',
+ labels:'Цвет каждой точки соответствует её классу.',
+ model:'Распознанная геометрия без фона скана.',
+ refined:'Зелёный цвет отмечает уточнённые участки.',
+ before:'Сканы до совмещения.',after:'Сканы в общих координатах.'
+};
+function updateVisibility(){
+ $('restoreHidden').hidden=!!route||!hidden.size;
+ $('restoreHidden').textContent='Вернуть скрытые · '+format(hidden.size);
+ const active=document.querySelector('#stages .active')?.dataset.view;
+ const hint=$('presetHint');
+ hint.hidden=$('stages').hidden;
+ hint.textContent=route?'Выбор режима вернёт всю сцену.':viewDescriptions[active]||'Видимость настроена вручную в разделе «Слои».';
+ for(const b of $('stages').querySelectorAll('button')){
+  b.title=viewDescriptions[b.dataset.view]||b.title;
+  b.setAttribute('aria-pressed',!route&&b.classList.contains('active'));
+ }
+}
+$('restoreHidden').onclick=()=>{
+ if(route)return;
+ hidden.clear();list();select(selected);
+};
 function filterObjects(){
- const query=normalizeQuery($('search').value);
- const match=query.match(/^(?:(.*?)\s+)?(\d+)$/);
- const name=match?match[1]||'':query;
+ const query=normalizeQuery($('search').value),scope=$('scope').value;
+ const diameter=query.match(/^(.*?)\s*(?:[ø⌀∅ф]|диаметр)\s*(\d+)\s*(?:мм)?$/u);
+ const byId=!diameter&&query.match(/^(?:(.*?)\s+)?(\d+)$/);
+ const name=diameter?diameter[1]:byId?byId[1]||'':query;
  let count=0;
  for(const row of $('items').querySelectorAll('button[data-id]')){
-  row.hidden=!!((match&&row.dataset.id!==match[2])||(name&&!row.dataset.name.includes(name)));
+  const id=Number(row.dataset.id),visible=row.dataset.visible==='true';
+  const matchesScope=scope==='all'||(scope==='visible'&&visible)||(scope==='hidden'&&!visible)||
+    (scope==='ifc'&&ifcIds.has(id))||(scope==='excluded'&&!ifcIds.has(id));
+  row.hidden=!matchesScope||!!((byId&&id!==Number(byId[2]))||(diameter&&row.dataset.diameter!==diameter[2])||(name&&!row.dataset.name.includes(name)));
   if(!row.hidden)count++;
-  row.classList.toggle('active',Number(row.dataset.id)===selected);
+  row.classList.toggle('active',id===selected);
  }
+ const filtered=!!query||scope!=='all';
  for(const group of $('items').querySelectorAll('details')){
-  group.hidden=!group.querySelector('button:not([hidden])');
-  group.open=!!query||!!route||expanded.has(group.dataset.group)||!!group.querySelector('button.active');
+  const matches=group.querySelectorAll('button:not([hidden])').length;
+  group.hidden=!matches;
+  group.querySelector('summary small').textContent=matches;
+  group.open=filtered||!!route||expanded.has(group.dataset.group)||!!group.querySelector('button.active');
  }
  $('total').textContent=format(count)+' из '+format(data.objects.length);
- $('matches').textContent=count?(query?'Найдено: '+format(count):''):(query?'Нет совпадений. Проверьте запрос и видимость слоёв.':'Включите слой с объектами или выберите режим «Модель».');
+ $('clearFind').hidden=!filtered;
+ $('matches').textContent=count?'':filtered?'Ничего не найдено. Измените запрос или фильтр.':'В этом режиме нет доступных объектов.';
 }
 $('search').oninput=filterObjects;
+$('scope').onchange=filterObjects;
+$('clearFind').onclick=()=>{resetFilters();filterObjects();$('search').focus()};
+$('search').onkeydown=e=>{
+ if(!['Enter','ArrowDown'].includes(e.key))return;
+ const first=$('items').querySelector('button:not([hidden])');
+ if(!first)return;
+ e.preventDefault();
+ first.closest('details')?.setAttribute('open','');
+ first.focus();
+ if(e.key==='Enter')first.click();
+};
 function draw(pick=false){
  if(!data||!focus)return;
  if(!pick)updateOrientation();
@@ -2138,7 +2300,7 @@ function axisOverview(){
   for(const part of parts){gaps+=Math.max(0,low(part)-last);last=Math.max(last,high(part))}
   const btn=document.createElement('button');
   btn.title='Приблизить ось '+key;
-  btn.innerHTML='<span class="row"><b>'+key+' · '+(end-start-gaps).toFixed(2)+' м</b><small>Пробелы '+gaps.toFixed(2)+' м</small></span>'+
+  btn.innerHTML='<span class="row"><b>'+key+' · '+(end-start-gaps).toFixed(2).replace('.',',')+' м</b><small>'+(gaps?'Пропуск '+gaps.toFixed(2).replace('.',',')+' м':'Без разрывов')+'</small></span>'+
    '<span class="track">'+parts.map(o=>'<i class="'+o.method+'" style="left:'+100*(low(o)-bottom)/(top-bottom)+'%;width:'+100*o.length/(top-bottom)+'%"></i>').join('')+'</span>';
   btn.onclick=()=>{
    focus=[...parts[0].center];focus[2]=(start+end)/2;
@@ -2184,7 +2346,7 @@ function connections(){
  }
  control('Проверить разрывы каркаса',intervals,openSteelGap);
  control('Проверить разрывы труб',gaps,g=>detail(g.pipeIds,g.center,g.axis,g.length+g.radius*4,g));
- control('Опирание балок · проверить',contacts,([cid,bid,gap])=>{
+ control('Проверить опирание балок',contacts,([cid,bid,gap])=>{
   const c=data.objects.find(o=>o.id===cid);
   detail([cid,bid],add(c.center,mul(c.axis,c.length/2)),c.axis,1.35,null,gap);
  });
@@ -2238,7 +2400,7 @@ function inspectPlane(o,pair=null){
  const margin=wall?0:.2;
  span=1.22*Math.max(height+margin*width,(width+margin*height)*canvas.clientHeight/canvas.clientWidth);
  $('slice').value=1000;
- $('backRoute').textContent='Вернуть сцену';
+ $('backRoute').textContent='← Вся сцена';
  $('backRoute').hidden=false;
  $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;$('save').disabled=true;
  area.hidden=false;area.replaceChildren();
@@ -2401,7 +2563,7 @@ function detail(ids,center,axis,width,gap,clearance,frameGap=null,levels=false){
  focus=[...center];span=width*1.25*Math.max(1,canvas.clientHeight/canvas.clientWidth);
  angle=Math.abs(axis[2])>.9?.42:Math.atan2(axis[1],axis[0])+Math.PI/2;pitch=.12;
  $('slice').value=1000;
- $('backRoute').textContent='Вернуть сцену';
+ $('backRoute').textContent='← Вся сцена';
  $('backRoute').hidden=false;
  $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;$('save').disabled=true;
  $('inspection').hidden=false;
@@ -2442,7 +2604,8 @@ function inspectRoute(o){
  focus=mul(add(low,high),.5);
  span=(Math.hypot(...add(high,mul(low,-1)))+2*o.radius)*1.12*Math.max(1,canvas.clientHeight/canvas.clientWidth);
  $('slice').value=1000;
- $('backRoute').textContent='← Вся сцена · '+parts.length+' эл. · '+parts.reduce((sum,p)=>sum+p.length,0).toFixed(2).replace('.',',')+' м';
+ route.kind='Трасса';
+ $('backRoute').textContent='← Вся сцена · Трасса, '+parts.length+' эл. · '+parts.reduce((sum,p)=>sum+p.length,0).toFixed(2).replace('.',',')+' м';
  $('backRoute').hidden=false;
  $('layers').hidden=true;$('frameOnly').disabled=true;$('pointSize').hidden=true;
  cut();list();select(o.id);
@@ -2461,7 +2624,7 @@ $('backRoute').onclick=()=>{
  ({layers,hidden,focus,span,pitch,angle}=route);
  stopMotion();
  $('glassLabel').hidden=!$('layers').querySelector('.vertical,.wall');
- $('search').value=route.query;
+ $('search').value=route.query;$('scope').value=route.scope;
  $('slice').value=route.slice;route=null;
  $('backRoute').hidden=true;$('layers').hidden=false;$('frameOnly').disabled=false;
  $('pointSize').hidden=!layers.cloud;cut();list();select(null);
@@ -2478,6 +2641,7 @@ function select(id){
   if(row&&activePanel==='objects')row.scrollIntoView({block:'nearest'});
  }
  $('info').hidden=!o;
+ if(!o)$('propBody').scrollTop=0;
  document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('active',+b.dataset.id===id));
  if(o){
   const dims=o.profile==='I'?'Двутавр · '+o.length.toFixed(2)+' м'+
@@ -2498,7 +2662,7 @@ function select(id){
        '<br><small>Толщина неизвестна. '+(o.levelCheck?'Открытая поверхность в IFC · '+planeElevation(o):o.method==='joint-plane'?'В IFC · открытая поверхность, Z '+(o.center[2]+data.origin[2]).toFixed(3)+' м. Рядом трубы #'+o.nearPipes.join(' и #'):o.footprint.neighbours.length?'В IFC · примыкания '+o.footprint.neighbours.map(n=>'#'+n.id+' (≈'+n.shared.toFixed(1)+' м)').join(', '):'Стыки не подтверждены. В IFC не входит.')+'</small>':
       o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м';
   $('info').scrollTop=0;
-  $('info').innerHTML='<button class="dismiss" aria-label="Закрыть карточку">×</button><b>'+types[o.type]+' #'+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
+  $('info').innerHTML='<button class="dismiss" title="Снять выделение (Esc)" aria-label="Снять выделение">×</button><b>'+types[o.type]+' № '+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
     '<div class="dimensions">'+dims+'</div><div class="evidence">Точек скана <b>'+format(o.support)+'</b><br>Медиана отклонения <b>'+(o.residual*1000).toFixed(1).replace('.',',')+' мм</b></div>'+
     '<div class="row"><button id="zoom">Вписать деталь</button><button id="hide">'+(hidden.has(id)?'Показать':'Скрыть')+'</button></div>';
   $('info').querySelector('.dismiss').onclick=()=>select(null);
@@ -2545,7 +2709,7 @@ function select(id){
   }
   if(o.scanCheck){
    const check=o.scanCheck,summary=document.createElement('div');
-   summary.textContent='Опора на выборку · '+check.supported+' из '+check.bins+' сечений'+
+   summary.textContent='Подтверждено сечений · '+check.supported+' из '+check.bins+' сечений'+
       (check.longestGap>0?' · пробел до '+check.longestGap.toFixed(2)+' м':'');
    const bar=document.createElement('progress');bar.max=check.bins;bar.value=check.supported;
    bar.setAttribute('aria-label','Подтверждённые сечения');summary.append(bar);
@@ -2555,7 +2719,10 @@ function select(id){
   $('zoom').onclick=()=>{
    hidden.delete(id);remember();frameObject(o);list();select(id);
   };
-  $('hide').onclick=()=>{if(hidden.has(id))hidden.delete(id);else hidden.add(id);list();select(id)};
+  $('hide').onclick=()=>{
+   if(hidden.has(id))hidden.delete(id);else hidden.add(id);
+   list();select(id);
+  };
  }
  draw();
 }
@@ -2635,25 +2802,28 @@ function list(){
   review.onclick=()=>{select(next.id);$('zoom').click()};
  }
  $('items').replaceChildren();
- const ordered=['shell','bend'].flatMap(type=>data.objects.filter(o=>o.type===type))
-  .concat(data.objects.filter(o=>o.profile),data.objects.filter(o=>!o.profile&&!['shell','bend'].includes(o.type)));
+ const firstTypes=['pipe','bend','shell'];
+ const ordered=firstTypes.flatMap(type=>data.objects.filter(o=>o.type===type))
+  .concat(data.objects.filter(o=>o.profile&&!firstTypes.includes(o.type)),data.objects.filter(o=>!o.profile&&!firstTypes.includes(o.type)));
  const block=!route&&data.tiling&&$('tileSelect').value;
  for(const o of ordered){
   if(block&&o.ownerBlock!==block)continue;
   const off=!layers[layerOf(o)];
   if(route&&(off||hidden.has(o.id)))continue;
   const btn=document.createElement('button');btn.dataset.id=o.id;
-  btn.dataset.name=normalizeQuery(types[o.type]+' '+(o.columnGroup||''));
+  btn.dataset.name=normalizeQuery([types[o.type],groups[layerOf(o)],o.columnGroup].filter(Boolean).join(' '));
+  btn.dataset.diameter=o.radius?Math.round(o.radius*2000):'';
+  btn.dataset.visible=String(!off&&!hidden.has(o.id));
   const dim=o.profile==='I'?o.length.toFixed(2)+' м':['pipe','bend','shell'].includes(o.type)?'Ø '+Math.round(o.radius*2000)+' мм':o.area.toFixed(2)+' м²';
-  btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' #'+o.id+'<span class="count">'+(off?'Слой выкл.':hidden.has(o.id)?'Скрыт':dim.replace('.',','))+'</span>';
+  btn.innerHTML='<i class="dot '+o.type+'"></i>'+types[o.type]+(o.columnGroup?' '+o.columnGroup:'')+' № '+o.id+'<span class="count">'+(off?'Слой выкл.':hidden.has(o.id)?'Скрыт':dim.replace('.',','))+'</span>';
   btn.ondblclick=()=>{if(selected===o.id)$('zoom')?.click()};
   btn.onclick=()=>{
-   if(off){const input=document.querySelector('#layers .'+layerOf(o))?.closest('label').querySelector('input');if(input&&!input.checked)input.click()}
+   if(off)enableLayer(o);
    select(o.id);
    $('info').scrollIntoView({block:'nearest'});
   };appendToTree(btn,o,off);
  }
- filterObjects();
+ filterObjects();updateVisibility();
 }
 function previewStations(scans,reports){
  const legend=$('stationsLegend');
@@ -2689,7 +2859,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(!keepCamera)resetZoom();
  $('summary').textContent='Параметры сцены';
  buildAnnotations();
- if(!keepCamera)$('search').value='';
+ if(!keepCamera)resetFilters();
  blockControls(data.tiling);
  const ifc=$('ifc'),encoded=uploadedIfc||config.ifc?.[data.name];
  ifc.hidden=!encoded;
@@ -2818,7 +2988,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
    legend.hidden=true;classView=false;alignmentView='';detailView=false;$('detailNote').hidden=true;
    $('stationsLegend').hidden=true;$('save').disabled=false;
   }
-  $('layers').onchange=()=>{resetPreset();draw()};
+  $('layers').onchange=()=>{resetPreset();updateVisibility();draw()};
   const toggleFrame=frameButton.onclick;
   frameButton.onclick=()=>{resetPreset();toggleFrame();persistLayers()};
  }
@@ -3114,7 +3284,7 @@ canvas.onpointerdown=e=>{
  stopMotion();canvas.setPointerCapture(e.pointerId);
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pointers.size===2){remember();drag=null;return}
- drag={x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey||(desktop.matches&&panning),moved:0};
+ drag={x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey||(desktop.matches&&panning&&!tool&&!tourState),moved:0};
 };
 canvas.onpointermove=e=>{
  if(!pointers.has(e.pointerId))return;
