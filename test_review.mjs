@@ -60,3 +60,14 @@ test('Two finite boundaries, reversed direction, asymmetric or missing sides',()
  assert.equal(pipeEnds(e,[a,[[90,-100],[1100,-100]]],1),undefined);
  assert.equal(pipeEnds({...e,diameter:220},[a,b],1),undefined);
 });
+
+import {projectPoint,snapOrigin} from './track2_ui/review.mjs';
+test('Project zero from crossing on a PDF and elevation alignment',()=>{
+ const lines=[[[10,-100],[10,0]],[[0,-20],[100,-20]]];
+ const zero=snapOrigin([11,-21],lines,4);
+ assert.deepEqual(zero,[10,-20]);
+ assert.deepEqual(snapOrigin([10,8],lines,3),[10,8]);
+ const plan={scale:100,zero,elements:[{...beam,a:[30,-20],b:[70,-20]}]};
+ assert.deepEqual(projectPoint(plan,[30,-20]),[2000,0]);
+ assert.equal(matchElevation(plan,drawing({a:[2000,4000],b:[6000,4000]}))[0].state,'ready');
+});

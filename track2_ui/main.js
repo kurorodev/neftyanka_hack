@@ -1,4 +1,4 @@
-import {audit,dimensionChecks,matchElevation,pipeEnds} from './review.mjs';
+import {audit,dimensionChecks,matchElevation,pipeEnds,projectPoint,snapOrigin,changedFrame} from './review.mjs';
 import * as T from 'three';
 import {OrbitControls} from '/orbit.js';
 
@@ -28,7 +28,8 @@ function save(blob,name){
 }
 function payload(){
  if(!doc?.scale)throw Error('Сначала задайте масштаб.');
- return {scale:doc.scale,elements:doc.elements};
+ const shift=p=>p&&p.map((v,i)=>v-doc.zero[i]);
+ return {scale:doc.scale,elements:doc.zero?doc.elements.map(e=>({...e,a:shift(e.a),b:shift(e.b)})):doc.elements};
 }
 const paramNames={kind:'Тип',rise:'Перепад',level:'Z',height:'Высота',depth:'Профиль',width:'Ширина',diameter:'Ø'};
 function updateSources(){
@@ -56,7 +57,7 @@ function updateSources(){
    if(origin.endsWith(' · шаблон'))assumed.push(label);
    if(origin!=='шаблон'&&!(e.floor!==undefined&&origin==='слой DXF'))stated.push(label+' — '+origin);
   }
-  if(e.projection&&e.projection.planScale!==doc.scale)stated.push('Перепроверьте проекцию после смены масштаба');
+  if(e.projection&&changedFrame(e,doc))stated.push('Перепроверьте привязку проекции');
   e.assumed=assumed;
   if(assumed.length)stated.push('По шаблону — '+assumed.join(', '));
   e.source=stated.join(' · ');
@@ -137,6 +138,9 @@ async function load(file,page=0,large=true){
    };
    $('pdfTools').append(b);
   }
+  const zero=document.createElement('button');zero.textContent='Указать ноль XY';zero.id='zero';
+  zero.onclick=()=>{setMode('zero');if($('workspace').dataset.layout==='model')layout('paper');paint()};
+  $('pdfTools').append(zero);
   if(doc.pdfLabels.length){
    const hint=document.createElement('p');
    hint.textContent='Чтобы перенести размер, выберите элемент и нажмите на выделенную подпись на плане.';
@@ -167,13 +171,13 @@ $('pages').onchange=e=>{
  if(confirmReset())run(()=>load(sourceFile,index));else e.target.value=doc.page;
 };
 function remember(){
- history.push({elements:structuredClone(doc.elements),scale:doc.scale,scaleSource:doc.scaleSource,selected});
+ history.push({elements:structuredClone(doc.elements),scale:doc.scale,scaleSource:doc.scaleSource,zero:doc.zero,selected});
  if(history.length>20)history.shift();
  report=null;
 }
 $('undo').onclick=()=>{
  if(!history.length)return;
- const old=history.pop();doc.elements=old.elements;doc.scale=old.scale;doc.scaleSource=old.scaleSource;selected=old.selected;
+ const old=history.pop();doc.elements=old.elements;doc.scale=old.scale;doc.scaleSource=old.scaleSource;doc.zero=old.zero;selected=old.selected;
  if(doc.floors&&selected>=0)$('floor').value=doc.elements[selected].floor;
  report=null;setMode('select');refresh(true);status('Изменение отменено');
 };
@@ -208,7 +212,7 @@ function inspect(){
  if(e?.kind&&doc.scale){
   for(const [label,p,z] of [['Начало',e.a,e.level],['Конец',e.b||e.a,e.level+(e.b?e.rise:e.height)]]){
    const row=document.createElement('div');
-   row.textContent=label+' · '+[p[0]*doc.scale,p[1]*doc.scale,z].map((v,j)=>'XYZ'[j]+' '+Number(v.toFixed(2))).join('  ')+' мм';
+   row.textContent=label+' · '+[...projectPoint(doc,p),z].map((v,j)=>'XYZ'[j]+' '+Number(v.toFixed(2))).join('  ')+' мм';
    $('coords').append(row);
   }
  }
@@ -292,6 +296,7 @@ function setMode(m){
  first=null;mode=m;
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',m===b.dataset.mode);
  $('hint').textContent=({select:'Выберите элемент · колесо — масштаб · перетаскивание — сдвиг',column:'Укажите центр колонны · Esc — выход',scale:'Укажите два конца отрезка известной длины · Esc — отмена'})[m]||'Укажите начало и конец оси · Esc — выход';
+ if(m==='zero')$('hint').textContent='Укажите начало XY · привязка к пересечению · Alt без привязки';
  if(vectorMode())$('hint').textContent='Щёлкните по оси PDF · проверьте, что это не контур';
  plan.style.cursor=m==='select'?'default':'crosshair';
 }
@@ -378,6 +383,11 @@ function paint(){
    fill:'#09ac8e','fill-opacity':.2,stroke:'#118d77','stroke-width':unit*.8,'data-pdf':i});
   const title=document.createElementNS(plan.namespaceURI,'title');title.textContent=text;marker.append(title);
  });
+ if(doc.zero){
+  const [x,y]=[doc.zero[0],-doc.zero[1]],r=9*unit;
+  svg('path',{d:'M'+(x-r)+' '+y+'h'+(2*r)+' M'+x+' '+(y-r)+'v'+(2*r),stroke:'#a6301a','stroke-width':unit*2,'pointer-events':'none'});
+  svg('text',{x:x+r,y:y-r,fill:'#a6301a','font-size':unit*12,'pointer-events':'none'}).textContent='0, 0';
+ }
  if(first)svg('circle',{cx:first[0],cy:-first[1],r:unit*5,fill:'#ec5323'});
 }
 function local(e){
@@ -388,6 +398,10 @@ function anchor(event){
  const raw=local(event);
  if(mode==='select'||!$('snap').checked||event.altKey)return raw;
  let nearest=raw,limit=9/plan.getScreenCTM().a;
+ if(mode==='zero'){
+  nearest=snapOrigin(raw,doc.vectorLines,limit);
+  if(nearest!==raw)limit=Math.hypot(raw[0]-nearest[0],raw[1]-nearest[1]);
+ }
  for(const e of doc.elements){
   if(doc.floors&&e.floor!==+$('floor').value)continue;
   for(const p of [e.a,e.b]){
@@ -455,6 +469,10 @@ plan.onpointermove=e=>{
 plan.onpointercancel=()=>down=null;
 plan.onpointerup=()=>{
  const d=down;down=null;if(!d||d.drag)return;
+ if(mode==='zero'){
+  remember();doc.zero=[...d.p];setMode('select');refresh();
+  status('Установлен проектный ноль XY. Проверьте координаты перед экспортом.');return;
+ }
  if(mode==='select'){if(d.pdf!==undefined)applyPdfLabel(+d.pdf);else if(d.i!==undefined)select(+d.i);return}
  if(vectorMode()){
   if(!d.vector){status('Не найдена прямая линия PDF. Приблизьте план или отключите «По линии PDF».',true);return}
@@ -470,7 +488,7 @@ plan.onpointerup=()=>{
  }
  if(doc.elements.length>=5000){status('Достигнут лимит в 5000 элементов.',true);return}
  remember();
- const e={a:first||d.p,b:first?d.p:null,layer:'Вручную · '+names[mode],z:0};
+ const e={a:first||d.p,b:first?d.p:null,layer:(d.vector?'PDF · ':'Вручную · ')+names[mode],z:0};
  parameters(e,mode);e.drawn=true;if(d.vector)e.vector=d.vector;
  if(doc.floors){e.floor=+$('floor').value;e.level=e.floor+(mode==='pipe'?1200:mode==='beam'?-210:0);e.rise=0;e.edited=['level']}
  doc.elements.push(e);selected=doc.elements.length-1;
@@ -578,7 +596,7 @@ function renderModel(reset){
   }
  });
  if(report?.showPoints){
-  const vertices=report.points.map(([x,y,z])=>new T.Vector3(x*1000-origin[0]*scale,y*1000-origin[1]*scale,z*1000));
+  const vertices=report.points.map(([x,y,z])=>new T.Vector3(x*1000-(origin[0]-(doc.zero?.[0]||0))*scale,y*1000-(origin[1]-(doc.zero?.[1]||0))*scale,z*1000));
   const geometry=new T.BufferGeometry().setFromPoints(vertices);
   const cloud=new T.Points(geometry,new T.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,transparent:true,opacity:.65}));
   cloud.raycast=()=>{};group.add(cloud);
@@ -771,7 +789,7 @@ function applyElevation(rows){
    e.edited=e.edited.filter(k=>k!==key);
   }
   e.manual=true;
-  e.projection={file:label,planScale:doc.scale,axis:$('direction').value,id:row.j+1,scale:+$('viewScale').value,
+  e.projection={file:label,zero:doc.zero,planScale:doc.scale,axis:$('direction').value,id:row.j+1,scale:+$('viewScale').value,
                 offset:+$('offset').value,datum:+$('datum').value,tolerance:+$('matchTol').value};
  }
  refresh(true);status('Высоты обновлены · '+rows.length+'. Отмена доступна по Ctrl+Z или Cmd+Z.');
@@ -824,7 +842,7 @@ function refresh(reset=false){
 $('export').onclick=()=>run(async()=>{
  status('Проверка IFC4 и формирование ведомости…');
  const data=payload();
- data.review={scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
+ data.review={zero:doc.zero||[0,0],scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
   dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
   checks:Object.fromEntries(audit(doc))};
  if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
