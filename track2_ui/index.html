@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ось BIM · Сверка проекта</title>
+<title>Ось BIM · Модель по чертежу</title>
 <link rel="stylesheet" href="/style.css">
 <script type="importmap">{"imports":{"three":"/three.js"}}</script>
 <script type="module" src="/main.js"></script></head>
@@ -14,15 +14,19 @@
 <div id="views"><button data-layout="paper">Чертёж</button><button data-layout="both">План + 3D</button><button data-layout="model">3D</button>
 <select id="floor" aria-label="План на отметке" hidden></select>
 <label id="isolator" hidden><input type="checkbox" id="isolate">Один ярус</label>
-<a href="/KU02.pdf" target="_blank" rel="noopener">Листы А2 ↗</a></div>
+<button id="undo" title="Отменить последнее изменение">Отменить</button><a id="sheets" href="/KU02.pdf" target="_blank" rel="noopener">Листы А2 ↗</a></div>
 <div id="workspace">
 <section id="paper">
 <div class="bar"><strong>План</strong><select id="pages" aria-label="Лист PDF" hidden></select>
 <div id="tools"><button data-mode="select">Выбор</button><button data-mode="scale">Масштаб</button><button data-mode="column">+ Колонна</button><button data-mode="beam">+ Балка</button><button data-mode="pipe">+ Труба</button></div>
-<button id="undo" title="Отменить последнее изменение">Отменить</button><button id="fit">Вписать</button></div>
+<button id="fit">Вписать</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
-<div id="hint"></div></section>
-<section id="model"><div id="view"></div><div class="overlay"><strong>3D · Проект</strong><span id="counts"></span><button id="iso">Изометрия</button><button id="top">Сверху</button></div>
+<div class="planfoot"><div id="hint"></div><label><input id="snap" type="checkbox" checked>Привязка</label></div></section>
+<section id="model"><div id="view"></div><div class="overlay"><strong>3D · Проект</strong><span id="counts"></span><button id="iso" title="Вписать модель в окно">Вписать</button><select id="projection" aria-label="Ракурс модели">
+<option value="iso">Изометрия</option><option value="reverse">С обратной стороны</option>
+<option value="front">Спереди</option><option value="back">Сзади</option>
+<option value="left">Слева</option><option value="right">Справа</option>
+<option value="top">Сверху</option><option value="bottom">Снизу</option></select></div>
 <div class="legend"><span>Колонны</span><span>Балки</span><span>Трубы</span></div></section>
 </div>
 </div><aside>
@@ -35,7 +39,7 @@
 <h3 id="selection">Элемент</h3>
 <div id="source"></div>
 <label>Тип<select id="kind"><option value="">Не строить</option><option value="column">Колонна</option><option value="beam">Балка</option><option value="pipe">Труба</option></select></label>
-<div id="fields"></div>
+<div id="coords"></div><div id="fields"></div>
 <div class="row"><button id="layer">На весь слой</button><button id="remove">Исключить</button></div>
 <p id="info"></p>
 <h3>Слои плана</h3><div id="layers"></div>

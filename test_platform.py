@@ -38,3 +38,33 @@ class PlatformTests(unittest.TestCase):
         self.assertTrue(all(r['valid'] for r in results))
         self.assertEqual(sorted(round(r['shift'][2]) for r in results if r['mm'] > 20),
                          [-38, 42, 65])
+
+    def test_no_overlapping_beam_axes(self):
+        from itertools import combinations
+        parts = drawing((OUT / 'KU02.dxf').read_bytes())['elements']
+        for a, b in combinations([e for e in parts if e['kind'] == 'beam'], 2):
+            if a['level'] != b['level']:
+                continue
+            for k in (0, 1):
+                if len({e[p][k] for e in (a, b) for p in ('a', 'b')}) == 1:
+                    (x, y), (u, v) = [sorted(e[p][1-k] for p in ('a', 'b')) for e in (a, b)]
+                    self.assertLessEqual(min(y, v), max(x, u), (a, b))
+
+    def test_pipe_clearance_at_rails(self):
+        parts = drawing((OUT / 'KU02.dxf').read_bytes())['elements']
+        for pipe in (e for e in parts if e['kind'] == 'pipe'):
+            for rail in (e for e in parts if e['kind'] == 'rail' and not e['rise']):
+                if all(max(min(e['a'][i], e['b'][i]) for e in (pipe, rail))
+                       <= min(max(e['a'][i], e['b'][i]) for e in (pipe, rail)) for i in (0, 1)):
+                    clearance = abs(pipe['level']-rail['level'])-(pipe['diameter']+rail['depth'])/2
+                    self.assertGreater(clearance, 0, (pipe, rail))
+
+    def test_unmapped_geometry(self):
+        doc = make()
+        doc.modelspace().add_line((1, 0), (2, 0))
+        with self.assertRaisesRegex(ValueError, 'вне блоков'):
+            read_plans(doc)
+        doc = make()
+        doc.blocks['PLAN_3200'].add_line((1, 0), (2, 0))
+        with self.assertRaisesRegex(ValueError, 'слоя'):
+            read_plans(doc)

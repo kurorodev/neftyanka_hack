@@ -71,3 +71,15 @@ dialog{border:none;border-radius:8px;padding:24px;color:inherit}dialog::backdrop
 #set{margin-bottom:12px}
 #origin{margin-bottom:10px}
 #source{font-variant-numeric:tabular-nums}
+
+.overlay{flex-wrap:wrap}
+#projection{pointer-events:auto;background:#26384c;border-color:#435469;color:white;width:146px;font-size:13px;padding:6px;cursor:pointer}
+#coords{font-variant-numeric:tabular-nums;font-size:13px;color:#40546b;line-height:1.55;margin-top:8px;overflow-wrap:anywhere}
+#coords:empty{display:none}
+#views a{white-space:nowrap}
+@media(max-width:720px){.overlay strong{display:none}.overlay{gap:4px;left:8px;right:8px}}
+
+.planfoot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e1e7eb}
+.planfoot label{margin:4px 12px;font-size:13px}
+#hint{border:0}
+#snap{width:16px;height:16px}

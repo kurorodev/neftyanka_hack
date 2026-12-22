@@ -53,7 +53,6 @@ def demo():
 def drawing(data):
     import ezdxf
     from ezdxf import units
-    from ezdxf.disassemble import recursive_decompose
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "plan.dxf"
         path.write_bytes(data)
@@ -67,12 +66,20 @@ def drawing(data):
     scale = units.conversion_factor(doc.units, 4) if doc.units in (1, 2, 4, 5, 6) else None
     elements, skipped = [], Counter()
 
+    seen = set()
+
     def add(layer, start, end=None, radius=0):
         if len(elements) >= 5000:
             raise ValueError("Больше 5000 элементов. Выделите в DXF отдельный участок.")
-        if end is not None and (abs(start.z-end.z) > 1e-6 or math.hypot(start.x-end.x, start.y-end.y)<1e-10):
-            skipped["наклонные / нулевые"] += 1
+        if end is not None and math.hypot(start.x-end.x, start.y-end.y) < 1e-10:
+            skipped["вертикальные / нулевые"] += 1
             return
+        points = (start,) if end is None else (start, end)
+        key = (layer.casefold(), tuple(sorted(tuple(v) for v in points)), radius)
+        if key in seen:
+            skipped["точные дубли"] += 1
+            return
+        seen.add(key)
         kind = ""
         if end is None:
             if re.search("COLUMN|КОЛОНН", layer, re.I):
@@ -81,15 +88,30 @@ def drawing(data):
             kind = "pipe"
         elif re.search("BEAM|БАЛК", layer, re.I):
             kind = "beam"
-        diameter = re.fullmatch(r"PIPE_(\d{2,4})", layer, re.I)
+        diameter = re.fullmatch(r"(?:PIPE|ТРУБА?)[ _-]+[ØФ]?(\d{2,4})", layer, re.I)
         elements.append(dict(layer=layer, a=list(start)[:2], b=list(end)[:2] if end is not None else None,
-                             z=start.z, kind=kind, r=radius, diameter=int(diameter[1]) if diameter else None))
+                             z=start.z, dz=end.z-start.z if end is not None else 0, kind=kind, r=radius, diameter=int(diameter[1]) if diameter else None))
 
-    for entity in recursive_decompose(doc.modelspace()):
-        layer, name = entity.dxf.layer, entity.dxftype()
+    # Layer 0 inherits the INSERT layer, including inside nested blocks.
+    # Do not explode DIMENSION or HATCH into false structural members.
+    def primitives(items, parent="0", stack=()):
+        for entity in items:
+            layer = entity.dxf.layer if entity.dxf.layer != "0" else parent
+            if entity.dxftype() != "INSERT":
+                yield entity, layer
+                continue
+            block = entity.dxf.name.casefold()
+            if block in stack or len(stack) >= 24 or entity.block() is None:
+                raise ValueError("Циклический, отсутствующий или слишком глубоко вложенный блок DXF.")
+            refs = entity.multi_insert() if entity.mcount > 1 else (entity,)
+            for ref in refs:
+                yield from primitives(ref.virtual_entities(), layer, stack+(block,))
+
+    for entity, layer in primitives(doc.modelspace()):
+        name = entity.dxftype()
         if name == "LINE":
             add(layer, entity.dxf.start, entity.dxf.end)
-        elif name == "LWPOLYLINE":
+        elif name == "LWPOLYLINE" or (name == "POLYLINE" and (entity.is_2d_polyline or entity.is_3d_polyline)):
             for edge in entity.virtual_entities():
                 if edge.dxftype() == "LINE":
                     add(layer, edge.dxf.start, edge.dxf.end)
@@ -150,6 +172,8 @@ def model(plan):
             x = np.array([1., 0, 0])
         else:
             end = np.array([*xy("b"), level+number(e.get("rise",0),-1e6,1e6)])/1000
+            if np.linalg.norm((end-start)[:2]) < 1e-10:
+                raise ValueError(f"Элемент {i} — начало и конец оси на плане совпадают.")
         length = float(np.linalg.norm(end-start))
         if not .001 <= length <= 2000:
             raise ValueError(f"Элемент {i} — проверьте масштаб и длину.")
@@ -194,15 +218,18 @@ def bundle(plan):
     scene = model(plan)
     csvbuf = io.StringIO()
     writer = csv.writer(csvbuf, delimiter=";")
-    writer.writerow(["ID", "Тип", "Слой", "Длина, м", "Отметка, мм", "Диаметр, мм", "Ширина, мм", "Высота профиля, мм", "Источник"])
+    writer.writerow(["ID", "Тип", "Слой", "Длина, м", "Отметка, мм", "Диаметр, мм", "Ширина, мм", "Высота профиля, мм", "Источник", "X1, мм", "Y1, мм", "Z1, мм", "X2, мм", "Y2, мм", "Z2, мм"])
     for o in scene["objects"]:
         e = plan["elements"][o["id"]-1]
         layer = o["layer"]
         if layer.lstrip().startswith(("=", "+", "-", "@")):
             layer = "'" + layer
+        center = np.array(o["center"])*1000
+        half = np.array(o["axis"])*o["length"]*500
         writer.writerow([o["id"], CLASSES[o["type"]], layer, round(o["length"], 5), e["level"],
                          e["diameter"] if o["type"] == "pipe" else "",
-                         *([e["width"], e["depth"]] if o["type"] != "pipe" else ["", ""]), "'" + o["source"]])
+                         *([e["width"], e["depth"]] if o["type"] != "pipe" else ["", ""]), "'" + o["source"],
+                         *np.round(center-half, 6), *np.round(center+half, 6)])
     output = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp, ZipFile(output, "w", ZIP_DEFLATED) as z:
         target = Path(tmp) / "design.ifc"
@@ -244,7 +271,7 @@ def platform_cloud():
         side = (b-a)[::-1]*[-1,1]/np.linalg.norm(b-a)
         t, angle = np.meshgrid(np.linspace(.03,.97,80), np.arange(24)*np.pi/12)
         xy = a+(b-a)*t.reshape(-1,1)+side*e["diameter"]/2*np.cos(angle.reshape(-1,1))
-        shift = {1450: 65, 4400: -38, 8010: 42}.get(e["level"], 4)
+        shift = {1450: 65, 4550: -38, 8010: 42}.get(e["level"], 4)
         z = e["level"]+shift+e["diameter"]/2*np.sin(angle.ravel())
         rows.append(np.column_stack([xy,z])+rng.normal(0, .9, (len(z),3)))
     out = io.StringIO()
