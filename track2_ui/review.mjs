@@ -53,7 +53,7 @@ export function audit(doc){
  const axes=[];
  doc.elements.forEach((e,i)=>{
   if(!e.kind)return;
-  if(e.projection&&e.projection.planScale!==doc.scale)add('Изменён масштаб плана',i,'Перепроверьте сопоставление с проекцией');
+  if(e.projection&&changedFrame(e,doc))add('Изменена привязка плана',i,'Перепроверьте сопоставление с проекцией');
   const s=segment(e,i,doc.scale);
   if(!(Math.hypot(...s.v)>=1)){add('Некорректная длина',i,'Ось короче 1 мм');return}
   if(e.assumed?.length)add('Размеры по шаблону',i,e.assumed.join(' · '));
@@ -135,7 +135,7 @@ export function matchElevation(plan,view,{axis=0,offset=0,datum=0,sign=1,toleran
  let checks=0;
  plan.elements.forEach((e,i)=>{
   if(!['beam','column','pipe'].includes(e.kind))return;
-  const x=e.a[axis]*plan.scale,y=(e.b||e.a)[axis]*plan.scale;
+  const x=projectPoint(plan,e.a)[axis],y=projectPoint(plan,e.b||e.a)[axis];
   const lo=Math.min(x,y),hi=Math.max(x,y);
   if(e.b&&hi-lo<=tolerance)return;
   const row={i,matches:0};
@@ -168,7 +168,7 @@ export function matchElevation(plan,view,{axis=0,offset=0,datum=0,sign=1,toleran
    const known=k=>e.edited?.includes(k)||e.origins?.[k]||e.floor!==undefined||e.bulk||
         (k==='level'&&(e.z||e.dz))||(k==='rise'&&e.dz);
    const conflict=changes.some(k=>known(k));
-   row.state=conflict?'conflict':changes.length||!known('level')||(e.projection&&e.projection.planScale!==plan.scale)?'ready':'same';
+   row.state=conflict?'conflict':changes.length||!known('level')||(e.projection&&changedFrame(e,plan))?'ready':'same';
   }
  }
  return rows;
@@ -198,4 +198,39 @@ export function pipeEnds(e,lines,scale){
  const p=at(a,u,start),q=at(a,u,end);
  if(distance(p,e.a)<tolerance&&distance(q,e.b)<tolerance)return;
  return {a:p,b:q,length:rounded((end-start)*scale)};
+}
+
+export function projectPoint(plan,p){
+ return p.map((v,k)=>(v-(plan.zero?.[k]||0))*plan.scale);
+}
+export function snapOrigin(raw,lines,limit){
+ // Intersections of finite lines only. Ignore distant segments before pair testing.
+ const nearby=[];
+ let best=raw;
+ for(const [a,b] of lines){
+  const v=minus(b,a);
+  if(pointDistance(raw,{a,b,v})>limit)continue;
+  for(const p of [a,b]){
+   const d=distance(raw,p);
+   if(d<limit){best=p;limit=d}
+  }
+  if(nearby.length<80)nearby.push({a,v});
+ }
+ const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+ for(let i=0;i<nearby.length;i++){
+  const {a,v}=nearby[i];
+  for(let j=0;j<i;j++){
+   const {a:b,v:w}=nearby[j],den=cross(v,w);
+   if(Math.abs(den)<1e-10)continue;
+   const delta=minus(b,a),s=cross(delta,w)/den,t=cross(delta,v)/den;
+   if(s<0||s>1||t<0||t>1)continue;
+   const p=at(a,v,s),d=distance(raw,p);
+   if(d<limit){best=p;limit=d}
+  }
+ }
+ return best;
+}
+
+export function changedFrame(e,plan){
+ return e.projection.planScale!==plan.scale||distance(e.projection.zero||[0,0],plan.zero||[0,0])>1e-6;
 }
