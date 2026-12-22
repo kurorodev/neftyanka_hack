@@ -103,3 +103,10 @@ nav button{padding-inline:1px;font-size:13px}
 #matches{max-height:300px;overflow:auto;margin-top:8px}
 #matches .chosen{background:#e2eef9}
 #matches .accept{color:#12569a}
+
+#vectorMode{width:16px;height:16px}
+#vectorToggle{white-space:nowrap;margin-left:auto}
+#pdfTools button{font-size:13px;margin:0 6px 6px 0}
+#pdfTools p{margin:6px 0}
+#plan [data-pdf]{cursor:pointer}
+#plan [data-pdf]:hover{fill-opacity:.42}

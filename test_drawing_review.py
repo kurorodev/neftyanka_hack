@@ -57,3 +57,28 @@ class Notes(unittest.TestCase):
         self.assertEqual(p['unresolved'],['Ø325'])
         self.assertEqual(p['elements'][0]['conflicts']['diameter'],[219,426])
         self.assertNotIn('suggestions',p['elements'][1])
+
+
+class PdfAids(unittest.TestCase):
+    def test_training_sheet(self):
+        from track2 import pdf_page
+        from make_platform import OUT
+        sheet = pdf_page((OUT/'KU02.pdf').read_bytes(),0)
+        self.assertEqual(sheet['ratios'],[50])
+        self.assertFalse(sheet['partial'])
+        self.assertIn({'diameter':325,'level':1450},[n['values'] for n in sheet['pdfLabels']])
+        self.assertGreater(len(sheet['vectorLines']),100)
+
+    def test_rotation(self):
+        from reportlab.pdfgen.canvas import Canvas
+        from track2 import pdf_page
+        buf = io.BytesIO()
+        c = Canvas(buf,pagesize=(400,200))
+        c.setPageRotation(90)
+        c.line(20,30,120,30)
+        c.drawString(40,40,'Z=200 mm')
+        c.save()
+        sheet = pdf_page(buf.getvalue(),0)
+        (a,b), = sheet['vectorLines']
+        self.assertAlmostEqual(a[0],b[0])
+        self.assertAlmostEqual(abs(a[1]-b[1])*sheet['mmPerPoint'],100*25.4/72,places=4)

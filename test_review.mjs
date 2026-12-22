@@ -50,3 +50,13 @@ test('Side projection, mirroring and tolerance',()=>{
  assert.equal(matchElevation(p,v,{...opts,tolerance:.5})[0].state,'missing');
  assert.throws(()=>matchElevation(p,v,{tolerance:0}));
 });
+
+import {pipeEnds} from './track2_ui/review.mjs';
+test('Two finite boundaries, reversed direction, asymmetric or missing sides',()=>{
+ const e={...pipe([0,0],[1200,0]),origins:{diameter:'PDF'},vector:[[0,0],[1200,0]]};
+ const a=[[100,100],[1100,100]],b=[[1100,-100],[100,-100]];
+ assert.deepEqual(pipeEnds(e,[a,b],1),{a:[100,0],b:[1100,0],length:1000});
+ assert.equal(pipeEnds(e,[a],1),undefined);
+ assert.equal(pipeEnds(e,[a,[[90,-100],[1100,-100]]],1),undefined);
+ assert.equal(pipeEnds({...e,diameter:220},[a,b],1),undefined);
+});

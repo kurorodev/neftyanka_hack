@@ -21,7 +21,7 @@
 <div id="tools"><button data-mode="select">Выбор</button><button data-mode="scale">Масштаб</button><button data-mode="column">+ Колонна</button><button data-mode="beam">+ Балка</button><button data-mode="pipe">+ Труба</button></div>
 <label id="noteToggle" hidden><input type="checkbox" id="showNotes" checked>Подписи</label><button id="fit">Вписать</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
-<div class="planfoot"><div id="hint"></div><label><input id="snap" type="checkbox" checked>Привязка</label></div></section>
+<div class="planfoot"><div id="hint"></div><label id="vectorToggle" hidden><input id="vectorMode" type="checkbox">По линии PDF</label><label><input id="snap" type="checkbox" checked>Привязка</label></div></section>
 <section id="model"><div id="view"></div><div class="overlay"><strong>3D · Проект</strong><span id="counts"></span><button id="iso" title="Вписать модель в окно">Вписать</button><select id="projection" aria-label="Ракурс модели">
 <option value="iso">Изометрия</option><option value="reverse">С обратной стороны</option>
 <option value="front">Спереди</option><option value="back">Сзади</option>
@@ -59,7 +59,7 @@
 <div id="props">
 <h3>Чертёж</h3>
 <div id="set"><a href="/KU02.dxf" download>DXF · планы</a>　<a href="/KU02.pdf" download>PDF · 6 листов</a></div>
-<div id="origin"></div><label>Мм на единицу плана<input id="factor" type="number" step="any" min="0"></label>
+<div id="origin"></div><div id="pdfTools" hidden></div><label>Мм на единицу плана<input id="factor" type="number" step="any" min="0"></label>
 <div id="notice"></div>
 <button id="reviewLink" hidden></button>
 <h3 id="selection">Элемент</h3>

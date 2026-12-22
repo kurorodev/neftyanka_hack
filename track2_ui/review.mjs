@@ -173,3 +173,29 @@ export function matchElevation(plan,view,{axis=0,offset=0,datum=0,sign=1,toleran
  }
  return rows;
 }
+
+// Drafting centre lines can extend past both ends. Require a symmetric pair
+// of finite sides and a known outside diameter, and leave the choice to the user.
+export function pipeEnds(e,lines,scale){
+ if(!e.vector||e.kind!=='pipe'||!scale||!e.origins?.diameter&&!e.edited.includes('diameter'))return;
+ const [a,b]=e.vector;
+ const length=distance(a,b),u=minus(b,a).map(v=>v/length),n=[-u[1],u[0]];
+ const tolerance=Math.max(.02,.5/scale);
+ const radii=[[],[]];
+ for(const [p,q] of lines){
+  const v=minus(p,a),w=minus(q,a),d=dot(v,n);
+  if(Math.abs(Math.abs(d)-e.diameter/(2*scale))>tolerance||Math.abs(dot(w,n)-d)>tolerance)continue;
+  const [lo,hi]=[dot(v,u),dot(w,u)].sort((x,y)=>x-y);
+  if(lo< -tolerance||hi>length+tolerance||hi-lo<length*.75||length-hi+lo<2*tolerance)continue;
+  const side=radii[Number(d>0)];
+  side.push([lo,hi]);
+  if(side.length>1)return;
+ }
+ if(radii.some(side=>side.length!==1))return;
+ const [[left],[right]]=radii;
+ if(distance(left,right)>tolerance)return;
+ const [start,end]=left.map((v,i)=>(v+right[i])/2);
+ const p=at(a,u,start),q=at(a,u,end);
+ if(distance(p,e.a)<tolerance&&distance(q,e.b)<tolerance)return;
+ return {a:p,b:q,length:rounded((end-start)*scale)};
+}
