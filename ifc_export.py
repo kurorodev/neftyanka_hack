@@ -109,12 +109,18 @@ def build(scene, objects):
         props = []
         def prop(key, cls, value):
             props.append(make("IfcPropertySingleValue", Name=key, NominalValue=make(cls, value)))
-        prop("Status", "IfcLabel", "Unverified scan candidate")
+        design = o.get("method") == "drawing"
+        status = "Design model - verify dimensions" if design else "Unverified scan candidate"
+        prop("Status", "IfcLabel", "Reviewed transverse pipe shift" if "shiftMM" in o else status)
         prop("Method", "IfcLabel", o["method"])
         if length is not None:
             prop("Length", "IfcLengthMeasure", length)
-        prop("SupportPoints", "IfcInteger", int(o["support"]))
-        prop("FitResidual", "IfcLengthMeasure", float(o["residual"]))
+        if design:
+            prop("DrawingLayer", "IfcLabel", o["layer"])
+            prop("ParameterSource", "IfcText", o["source"])
+        else:
+            prop("SupportPoints", "IfcInteger", int(o["support"]))
+            prop("FitResidual", "IfcLengthMeasure", float(o["residual"]))
         if "ownerBlock" in o:
             prop("OwnerBlock", "IfcLabel", o["ownerBlock"])
             prop("SampleHits", "IfcInteger", int(o["sampleHits"]))
@@ -243,7 +249,7 @@ def build(scene, objects):
         elif kind == "pipe":
             radius = positive(o["radius"])
             profile = make("IfcCircleProfileDef", ProfileType="AREA", Radius=radius)
-            prop("ScannedDiameter", "IfcLengthMeasure", 2*radius)
+            prop("DesignDiameter" if design else "ScannedDiameter", "IfcLengthMeasure", 2*radius)
             prop("GeometryNote", "IfcText", "Outer envelope only. Wall thickness and nominal size unknown.")
         else:
             width, spacing, size_length = map(positive, o["size"])
@@ -274,7 +280,7 @@ def build(scene, objects):
         elif kind == "shell":
             element.ObjectType = "Vertical cylindrical surface - unverified"
         products.append(element)
-        pset = make("IfcPropertySet", GlobalId=guid("properties/"+ident), Name="ScanBIM_Evidence", HasProperties=props)
+        pset = make("IfcPropertySet", GlobalId=guid("properties/"+ident), Name="DrawingParameters" if design else "ScanBIM_Evidence", HasProperties=props)
         make("IfcRelDefinesByProperties", GlobalId=guid("defines/"+ident), RelatedObjects=[element],
              RelatingPropertyDefinition=pset)
     make("IfcRelContainedInSpatialStructure", GlobalId=guid("contents"),

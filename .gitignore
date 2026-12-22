@@ -59,3 +59,6 @@ ScanBIM-remote.ipynb
 !Sample-workshop.json
 !Sample-workshop.csv
 !Workshop-preview.png
+
+/build/
+!track2_ui/index.html

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ось BIM · Сверка проекта</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/three.js"}}</script>
+<script type="module" src="/main.js"></script></head>
+<body>
+<header><strong><svg width="29" height="29" viewBox="0 0 40 40" fill="none" stroke="#76cfff" stroke-width="4"><ellipse cx="20" cy="20" rx="11" ry="17" transform="rotate(35 20 20)"/><path d="M1 20h38"/></svg>Ось BIM</strong><span>Трек 2</span><b id="name"></b>
+<button id="demo">Пример</button><button id="open">Открыть DXF / PDF</button><button id="export" class="primary">Экспорт проекта ↓</button></header>
+<input hidden id="drawing" type="file" accept=".dxf,.pdf"><input hidden id="cloud" type="file" accept=".xyz,.txt">
+<main>
+<div id="workspace">
+<section id="paper">
+<div class="bar"><strong>План</strong><select id="pages" aria-label="Лист PDF" hidden></select>
+<div id="tools"><button data-mode="select">Выбор</button><button data-mode="scale">Масштаб</button><button data-mode="column">+ Колонна</button><button data-mode="beam">+ Балка</button><button data-mode="pipe">+ Труба</button></div>
+<button id="undo" title="Отменить последнее изменение">Отменить</button><button id="fit">Вписать</button></div>
+<svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="hint"></div></section>
+<section id="model"><div id="view"></div><div class="overlay"><strong>3D · Проект</strong><span id="counts"></span><button id="iso">Изометрия</button><button id="top">Сверху</button></div>
+<div class="legend"><span>Колонны</span><span>Балки</span><span>Трубы</span></div></section>
+</div>
+<aside>
+<nav><button data-tab="props" class="active">Параметры</button><button data-tab="check">Сверка труб</button></nav>
+<div id="props">
+<h3>Чертёж</h3>
+<div id="origin"></div><label>Мм на единицу плана<input id="factor" type="number" step="any" min="0"></label>
+<div id="notice"></div>
+<h3 id="selection">Элемент</h3>
+<div id="source"></div>
+<label>Тип<select id="kind"><option value="">Не строить</option><option value="column">Колонна</option><option value="beam">Балка</option><option value="pipe">Труба</option></select></label>
+<div id="fields"></div>
+<div class="row"><button id="layer">На весь слой</button><button id="remove">Исключить</button></div>
+<p id="info"></p>
+<h3>Слои плана</h3><div id="layers"></div>
+<p>Пример для обучения · <a href="/rack.dxf" download>Скачать DXF</a></p>
+</div>
+<div id="check" hidden>
+<h3>Сравнение с измерениями</h3>
+<p>Только прямые горизонтальные трубы. Координаты скана и плана должны совпадать. Файл XYZ в метрах, три столбца через пробел.</p>
+<label>Допуск, мм<input id="tolerance" type="number" min="0" step="any" value="20"></label>
+<p>20 мм — учебное значение. Введите допуск по вашему ТЗ.</p>
+<button id="scan">Загрузить XYZ</button> <button id="example">Тестовый скан</button>
+<p><a href="/rack.xyz" download>Скачать тестовый XYZ</a></p>
+<div id="report"></div>
+</div>
+</aside>
+</main>
+<footer><span id="status" role="status">Загрузка…</span><span>Локальная обработка · до 16 МиБ</span></footer>
+<dialog id="cal"><form id="calForm"><h2>Калибровка плана</h2><label>Длина отрезка, мм<input id="distance" type="number" min="0.001" step="any" required></label><div class="row"><button type="button" id="cancel">Отмена</button><button class="primary">Применить</button></div></form></dialog>
+</body></html>

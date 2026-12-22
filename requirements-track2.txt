@@ -1,0 +1,6 @@
+-r requirements-ifc.txt
+numpy>=2,<3
+scipy>=1.14,<2
+ezdxf>=1.4,<2
+pypdfium2>=5,<6
+Pillow>=11
