@@ -22,6 +22,48 @@ from scan_context import appearance, preview_points
 LIMIT = 400000
 
 
+# Extra density is used only for surface measurements, not for rendering or pipe fitting.
+SURFACE_LIMIT = 2400000
+SURFACE_TILE = 8.
+
+
+def surface_points(path,units,origin,points,total,sampled):
+    """Keep the original project origin, including when sampling large files by XY blocks."""
+    if total<=sampled:
+        return points
+    if total<=SURFACE_LIMIT:
+        from dense_planes import files_xyz
+        dense = np.concatenate(list(files_xyz(path,units)))
+        dense -= origin
+    else:
+        from site_tiles import file_points
+        dense,offset,_,_,_ = file_points(path,units,SURFACE_TILE,max_points=SURFACE_LIMIT,
+                                        core_limit=SURFACE_LIMIT)
+        dense += offset-origin
+    # Outliers absent from the preview must not enlarge the reconstruction bounds.
+    low,high = points.min(0)-.25,points.max(0)+.25
+    keep = ((dense>=low)&(dense<=high)).all(1)
+    return dense if keep.all() else dense[keep]
+
+
+def extend_surfaces(objects,points,origin,basis,path):
+    from site_planes import add_levels
+    # An unconfirmed outline is only a display candidate. It cannot veto measured cells.
+    confirmed = [o for o in objects if o["type"]=="pipe" or is_panel(o)]
+    before = len(confirmed)
+    meta = {}
+    add_levels(confirmed,points,origin,basis,meta,cloud=path,fine=True,
+               first_id=max((o["id"] for o in objects),default=0)+1)
+    extra = confirmed[before:]
+    if extra:
+        # Keep the original candidates for inspection, in their own optional layers.
+        for o in objects:
+            if o["type"] in ("wall","slab") and not is_panel(o):
+                o["previewOnly"] = True
+        objects.extend(extra)
+    return meta
+
+
 def external(path, units):
     suffix = path.suffix.lower()
     if suffix in (".las", ".laz"):
@@ -165,10 +207,39 @@ def run(args, emit=None):
     if extra is not None and len(extra):
         points = np.vstack([points,extra])
         patches = appearance(preview_points(points))
+    mark("Проверка разрывов каркаса")
+    mode = getattr(args,"mode","detail")
+    surface_grid = None
+    if mode=="detail" and args.cloud and not args.align:
+        from continuity import add_runs,frame_draft
+        from scan_mesh import reference
+        dense = surface_points(args.cloud,args.units,origin,points,total,sampled)
+        if len(dense)>=100000:
+            def progress(index,count):
+                if emit:
+                    emit("blocks",index=index,count=count)
+            raw["tileRuns"] = add_runs(objects,dense,raw["basis"],progress=progress)
+            mark("Поиск труб по блокам")
+        if emit and total>sampled:
+            emit("surfaces")
+        surface_grid = extend_surfaces(objects,dense,origin,raw["basis"],args.cloud)
+        if gaps:
+            raw["frameDraft"] = frame_draft(objects,gaps,dense)
+        if len(dense)>=100000:
+            if emit:
+                emit("assembly")
+            from scan_layout import build_layout
+            layout = build_layout(dense,raw["basis"],objects,raw.get("frameDraft",[]))
+            if layout:
+                raw["layout"] = layout
+            surface = reference(dense,raw["basis"],objects)
+            if surface:
+                raw["surface"] = surface
+        del dense
+        mark("Проверка стен и горизонтальных поверхностей")
     raw["frameGaps"] = gaps
     frame_detail["gaps"] = len(gaps)
     frame_detail["recoveredLength"] = round(float(sum(o["length"] for o in objects if o["method"]=="steel-gap")),4)
-    mark("Проверка разрывов каркаса")
     data = json.loads(json.dumps(dict(raw, objects=objects), default=lambda a:a.tolist(), allow_nan=False))
     objects = data["objects"]
     members = [o for o in objects if o["type"] in ("pipe", "column", "beam")]
@@ -177,20 +248,26 @@ def run(args, emit=None):
     has_ifc = bool(panels or members) or any(o["type"] == "shell" for o in objects)
     if emit:
         emit("objects", objects=objects, basis=data["basis"], neural=data["neural"])
+    if not has_ifc:
+        data.pop("surface",None)
     if not has_ifc and not emit:
-        raise ValueError("Не обнаружены трубы, профили, стыки плоскостей или цилиндрические поверхности для IFC. Проверьте участок и единицы.")
+        raise ValueError("Не обнаружены трубы, профили, проверенные плоскости или цилиндрические поверхности для IFC. Проверьте участок и единицы.")
     for o, info in zip(members, coverage(points.astype("f4"), members), strict=True):
         info.pop("id")
         o["scanCheck"] = info
-    ids, labels, errors = assign(points, objects, data["basis"])
+    ifc_hits = np.zeros(len(points),dtype=bool)
+    ids, labels, errors = assign(points, objects, data["basis"],ifc_hits=ifc_hits)
     write_ply(dest(".ply"), points, origin, labels, ids)
     mark("Разметка, проверка и PLY")
     summary = dict(source=name, records=total, sampled=sampled, filtered=len(points),
                    filterDistance=threshold, classes=dict(zip(CLASSES, np.bincount(labels, minlength=len(CLASSES)).tolist())),
                    objects=dict(Counter(o["type"] for o in objects)), seconds=timing)
+    summary["ifcCoverage"] = dict(hits=int(ifc_hits.sum()),total=len(points))
     summary["steelRefinement"] = frame_detail
     summary["architecture"] = dict(refinement=detail, visible=len(planes), exported=len(panels),
                                    exportedArea=round(sum(o["area"] for o in panels),3))
+    if surface_grid is not None:
+        summary["architecture"]["grid"] = surface_grid
     if reports:
         summary["registration"] = reports
     data.update(status="unverified candidates", run=summary)
@@ -220,6 +297,7 @@ def run(args, emit=None):
         subprocess.run([args.ifc_python, "-B", "-X", "utf8", ROOT/"ifc_export.py", dest(".json"), dest(".ifc")],
                        check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     mark("Ведомость, IFC и проверка" if has_ifc else "Ведомость")
+    summary["processingSeconds"] = round(perf_counter()-started,3)
     config = write_html(dest(".html"), data, points, dest(".ifc") if has_ifc else None,
                         labels=labels, previews=previews, patches=patches)
     mark("Автономный просмотр")
@@ -238,6 +316,7 @@ if __name__ == "__main__":
     parser.add_argument("--steel-context",help="Станция RCP для проверки зазоров между двутаврами или auto для подбора по каждому зазору")
     parser.add_argument("--align", nargs="+", help="Дополнительные станции или файлы для совмещения с первым сканом")
     parser.add_argument("--units", choices=("m","mm"),default="m")
+    parser.add_argument("--mode",choices=("fast","detail"),default="detail",help="Дополнительный поиск поверхностей для одиночного файла")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--ifc-python",type=Path,default=sys.executable)
     args = parser.parse_args()

@@ -14,7 +14,15 @@ import numpy as np
 from planar import is_panel, triangles
 
 
+LAYOUT_CLASSES = {"deck":"IfcSlab","landing":"IfcSlab","tread":"IfcPlate","base":"IfcPlate",
+                  "support":"IfcColumn","girder":"IfcBeam","joist":"IfcBeam"}
+
+
 def ifc_class(o):
+    if o["type"]=="layout":
+        return LAYOUT_CLASSES.get(o["role"],"IfcMember")
+    if o["type"]=="reference":
+        return "IfcBuildingElementProxy"
     return "IfcBuildingElementProxy" if is_panel(o) else CLASSES[o["type"]]
 
 
@@ -36,6 +44,8 @@ def positive(v):
 
 
 def axes(o):
+    if o["type"]=="reference":
+        return np.array([0.,0.,1.]),np.array([1.,0.,0.])
     if is_panel(o):
         basis = np.asarray(o["basis"])
         if (basis.shape != (3,3) or not np.allclose(basis.T @ basis,np.eye(3),atol=1e-6)
@@ -90,7 +100,8 @@ def build(scene, objects):
     units = make("IfcUnitAssignment", [make("IfcSIUnit", UnitType="LENGTHUNIT", Name="METRE"),
                                        make("IfcSIUnit", UnitType="AREAUNIT", Name="SQUARE_METRE"),
                                        make("IfcSIUnit", UnitType="PLANEANGLEUNIT", Name="RADIAN")])
-    project = make("IfcProject", GlobalId=guid("project"), Name="ScanBIM / " + name,
+    prefix = "CONCEPT - NOT AS BUILT / " if scene.get("layoutOnly") else "ScanBIM / "
+    project = make("IfcProject", GlobalId=guid("project"), Name=prefix + name,
                    RepresentationContexts=[context], UnitsInContext=units)
     site = make("IfcSite", GlobalId=guid("site"), Name=name, CompositionType="ELEMENT",
                 ObjectPlacement=make("IfcLocalPlacement", None, position(origin)))
@@ -102,19 +113,28 @@ def build(scene, objects):
     products = []
     for o in objects:
         ident, kind = str(o["id"]), o["type"]
-        length = None if is_panel(o) else positive(o["length"])
+        length = None if is_panel(o) or kind=="reference" else positive(o["length"])
         axis, ref = axes(o)
         start = vector(o["bendOrigin"]) if kind == "bend" else vector(o["center"]) - axis * (length or 0.)/2
         place = make("IfcLocalPlacement", building.ObjectPlacement, position(start, axis, ref))
         props = []
         def prop(key, cls, value):
             props.append(make("IfcPropertySingleValue", Name=key, NominalValue=make(cls, value)))
-        prop("Status", "IfcLabel", "Unverified scan candidate")
+        prop("Status", "IfcLabel", "Inferred - verify on site" if o.get("inferred") else
+             "Reference mesh only" if kind=="reference" else "Unverified scan candidate")
         prop("Method", "IfcLabel", o["method"])
         if length is not None:
             prop("Length", "IfcLengthMeasure", length)
-        prop("SupportPoints", "IfcInteger", int(o["support"]))
-        prop("FitResidual", "IfcLengthMeasure", float(o["residual"]))
+        if o.get("inferred"):
+            prop("Inferred", "IfcBoolean", True)
+            prop("AnchorIDs", "IfcText", ", ".join(map(str,o["templateIds"])))
+            prop("InferenceRule", "IfcLabel", o["reason"])
+        elif kind!="reference":
+            prop("SupportPoints", "IfcInteger", int(o["support"]))
+            prop("FitResidual", "IfcLengthMeasure", float(o["residual"]))
+        if "tileCheck" in o:
+            prop("HeldOutSupport", "IfcInteger", o["tileCheck"]["points"])
+            prop("HeldOutMedian", "IfcLengthMeasure", o["tileCheck"]["median"])
         if "ownerBlock" in o:
             prop("OwnerBlock", "IfcLabel", o["ownerBlock"])
             prop("SampleHits", "IfcInteger", int(o["sampleHits"]))
@@ -167,7 +187,14 @@ def build(scene, objects):
             prop("LongestUnsupportedRun", "IfcLengthMeasure", float(check["longestGap"]))
             prop("SliceCount", "IfcInteger", int(check["bins"]))
         reps = []
-        if is_panel(o):
+        if kind=="reference":
+            from scan_mesh import unpack
+            coords,faces = unpack(o["surface"])
+            mesh = make("IfcTriangulatedFaceSet", make("IfcCartesianPointList3D",coords.tolist()),
+                        None,False,(faces+1).tolist())
+            reps.append(make("IfcShapeRepresentation",context,"Body","Tessellation",[mesh]))
+            prop("GeometryNote","IfcText","Open mesh of scan returns. Not a classified BIM element.")
+        elif is_panel(o):
             coords, faces = triangles(o)
             mesh = make("IfcTriangulatedFaceSet", make("IfcCartesianPointList3D", coords.tolist()),
                         None, False, (faces+1).tolist())
@@ -240,6 +267,11 @@ def build(scene, objects):
             prop("MidArcPoints", "IfcInteger", int(o["arcSupport"]))
             prop("AxisOffset", "IfcLengthMeasure", float(o["axisOffset"]))
             prop("GeometryNote", "IfcText", "90 degree bend inferred from scan. Outer envelope only.")
+        elif kind == "layout":
+            w,h,_ = map(positive,o["size"])
+            profile = make("IfcRectangleProfileDef",ProfileType="AREA",XDim=w,YDim=h)
+            prop("LayoutRole","IfcLabel",o["role"])
+            prop("GeometryNote","IfcText","Illustrative only. Dimensions, location and function are assumptions.")
         elif kind == "pipe":
             radius = positive(o["radius"])
             profile = make("IfcCircleProfileDef", ProfileType="AREA", Radius=radius)
@@ -258,10 +290,10 @@ def build(scene, objects):
                            OverallWidth=width, OverallDepth=spacing+t, WebThickness=t, FlangeThickness=t)
             prop("FlangeSpacing", "IfcLengthMeasure", spacing)
             prop("FlangeWidth", "IfcLengthMeasure", width)
-            prop("WidthFromTemplate", "IfcBoolean", o["method"] in ("trace","steel-gap"))
+            prop("WidthFromTemplate", "IfcBoolean", o["method"] in ("trace","steel-gap","frame-inference"))
             prop("ThicknessAssumed", "IfcBoolean", True)
             prop("GeometryNote", "IfcText", "Web and flange thickness 10 mm for display only. Section unverified.")
-        if kind not in ("bend", "shell") and not is_panel(o):
+        if kind not in ("bend", "shell", "reference") and not is_panel(o):
             solid = make("IfcExtrudedAreaSolid", profile, zero, direction([0, 0, 1]), length)
         if not reps:
             reps.append(make("IfcShapeRepresentation", context, "Body", "SweptSolid", [solid]))
@@ -269,7 +301,13 @@ def build(scene, objects):
         element = make(ifc_class(o), GlobalId=guid(kind+"/"+ident), Name=kind+" #"+ident,
                        Tag=ident, ObjectPlacement=place, Representation=shape,
                        PredefinedType="BEND" if kind == "bend" else "NOTDEFINED")
-        if is_panel(o):
+        if kind=="layout":
+            element.ObjectType = "Concept only - "+o["role"]
+        elif o.get("inferred"):
+            element.ObjectType = "Inferred frame - verify on site"
+        elif kind=="reference":
+            element.ObjectType = "Unclassified survey mesh"
+        elif is_panel(o):
             element.ObjectType = ("Vertical" if kind == "wall" else "Horizontal")+" surface - unverified"
         elif kind == "shell":
             element.ObjectType = "Vertical cylindrical surface - unverified"
@@ -354,6 +392,11 @@ def verify(path, scene, objects):
         vertices = np.asarray(shape.geometry.verts).reshape(-1, 3)
         if not len(vertices) or not np.isfinite(vertices).all():
             raise ValueError("No valid geometry for "+element.Name)
+        if o["type"]=="reference":
+            mesh = element.Representation.Representations[0].Items[0]
+            if mesh.Closed or len(mesh.CoordIndex)!=o["surface"]["triangles"]:
+                raise ValueError("Reference mesh mismatch")
+            continue
         if is_panel(o):
             mesh = element.Representation.Representations[0].Items[0]
             if not mesh.is_a("IfcTriangulatedFaceSet") or mesh.Closed is not False:
@@ -388,6 +431,8 @@ def verify(path, scene, objects):
             np.testing.assert_allclose([theta.min(), theta.max()], [0., o["sweep"]], atol=1e-6)
         elif o["type"] == "pipe":
             np.testing.assert_allclose(np.linalg.norm(vertices[:, :2], axis=1), o["radius"], atol=1e-6)
+        elif o["type"]=="layout":
+            np.testing.assert_allclose(np.ptp(vertices,axis=0),o["size"],atol=1.e-6)
         else:
             np.testing.assert_allclose(np.ptp(vertices[:, :2], axis=0), np.array(o["size"][:2])+[0., .01], atol=1e-6)
     expected = {(str(pid), str(o["id"])) for o in objects if o["type"] == "bend" or o.get("method") == "scan-link"
@@ -403,10 +448,31 @@ def verify(path, scene, objects):
     return Counter(e.is_a() for e in elements)
 
 
-def export(scene, path):
+def layout_objects(scene):
+    layout = scene["layout"]
+    outside = set(layout["outside"])
+    items = [o for o in scene["objects"] if o["type"] in CLASSES and o["id"] not in outside]
+    items.extend(scene.get("frameDraft",[]))
+    for i,part in enumerate(layout["parts"],1):
+        items.append(dict(part,id=f"L{i}",type="layout",method="presentation-layout",inferred=True,
+                          reason="Provisional geometry from levels and tread sequences",
+                          templateIds=layout["sourceIds"],length=part["size"][2],
+                          axis=np.asarray(part["basis"])[:,2]))
+    return items
+
+
+def export(scene, path, *, concept=False, layout=False):
     if scene.get("units") != "m":
         raise ValueError("Expected metres")
     objects = [o for o in scene["objects"] if o["type"] in CLASSES or is_panel(o)]
+    if layout:
+        objects = layout_objects(scene)
+        scene = dict(scene,layoutOnly=True)
+    elif concept:
+        objects.extend(scene.get("frameDraft",[]))
+        if scene.get("surface",{}).get("reference"):
+            objects.append(dict(type="reference",id="mesh",center=[0.,0.,0.],
+                                method="scan-mesh",surface=scene["surface"]))
     if not objects or len({str(o["id"]) for o in objects}) != len(objects):
         raise ValueError("Expected exportable objects with unique IDs")
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
@@ -422,4 +488,9 @@ if __name__ == "__main__":
     parser.add_argument("scene", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    export(json.loads(args.scene.read_text(encoding="utf-8")), args.output)
+    scene = json.loads(args.scene.read_text(encoding="utf-8"))
+    export(scene,args.output)
+    if scene.get("frameDraft") or scene.get("surface",{}).get("reference"):
+        export(scene,args.output.with_suffix(".concept.ifc"),concept=True)
+    if scene.get("layout"):
+        export(scene,args.output.with_suffix(".layout.ifc"),layout=True)

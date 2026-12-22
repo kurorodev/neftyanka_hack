@@ -31,7 +31,7 @@ def copy_input(stream, target, size):
             size -= len(block)
 
 
-def process(stream, size, fmt, units, emit):
+def process(stream, size, fmt, units, emit, *, mode="detail"):
     from track1 import run
     with tempfile.TemporaryDirectory(prefix="scanbim-") as directory:
         root = Path(directory)
@@ -45,7 +45,7 @@ def process(stream, size, fmt, units, emit):
             copy_input(stream, path, size)
         emit("read")
         args = SimpleNamespace(align=None, station=None, cloud=path, units=units,
-                               ifc_python=ifc_python(), out=root/"result")
+                               ifc_python=ifc_python(), out=root/"result", mode=mode)
         config = run(args, emit)
         emit("pack")
         archive = io.BytesIO()
@@ -71,7 +71,8 @@ def handle_import(handler, lock):
     args = parse_qs(url.query)
     fmt = args.get("format", [""])[0]
     units = args.get("units", ["m"])[0]
-    if fmt not in FORMATS | EXAMPLES.keys() or units not in {"m","mm"}:
+    mode = args.get("mode", ["detail"])[0]
+    if fmt not in FORMATS | EXAMPLES.keys() or units not in {"m","mm"} or mode not in {"fast","detail"}:
         handler.send_error(400)
         return
     try:
@@ -103,7 +104,7 @@ def handle_import(handler, lock):
         handler.end_headers()
         handler.close_connection = True
         try:
-            process(handler.rfile, size, fmt, units, send)
+            process(handler.rfile, size, fmt, units, send, mode=mode)
         except (ConnectionError, TimeoutError):
             return
         except subprocess.CalledProcessError:

@@ -17,11 +17,11 @@ MIN_AREA = 2.
 TOL = .012
 
 
-def cells(points,pitch=PITCH,offset=0.):
+def cells(points,pitch=PITCH,offset=0.,*,depth=.03):
     """One vote per small, nearly horizontal patch with two-dimensional support."""
     if len(points)<5:
         return np.empty((0,5))
-    ijk = np.floor((points+[0.,0.,offset])/[pitch,pitch,.03]).astype(np.int64)
+    ijk = np.floor((points+[0.,0.,offset])/[pitch,pitch,depth]).astype(np.int64)
     ijk -= ijk.min(0)
     keys = np.ravel_multi_index(ijk.T,ijk.max(0)+1)
     order = np.argsort(keys)
@@ -141,6 +141,30 @@ def cell_ids(coords,low,shape):
     return np.ravel_multi_index(local.T,shape)
 
 
+def projected_mask(o,basis,pitch):
+    """Cover existing occupied rectangles in the new grid, even with a different yaw or pitch."""
+    fp = o["footprint"]
+    k = fp["axis"]
+    axes = [(k+1)%3,(k+2)%3]
+    transform = np.asarray(o["basis"])[:,axes].T @ basis
+    size = np.asarray(o["size"])[axes]
+    mid = np.asarray(o["center"])@basis
+    # Rectangles partition the footprint, so unoccupied openings remain available.
+    rects = np.asarray(fp["rects"],dtype=float)
+    scale = size/np.asarray(fp["shape"])
+    centers = ((rects[:,:2]+rects[:,2:])*scale-size)/2
+    half = (rects[:,2:]-rects[:,:2])*scale/2
+    xy = mid[:2]+centers@transform[:,:2]
+    reach = half@abs(transform[:,:2])
+    lo = np.floor((xy-reach)/pitch+1e-7).astype(int)
+    hi = np.ceil((xy+reach)/pitch-1e-7).astype(int)
+    low = lo.min(0)
+    mask = np.zeros(hi.max(0)-low,bool)
+    for (a,b),(c,d) in zip(lo-low,hi-low):
+        mask[a:c,b:d] = True
+    return mid[2],low,mask
+
+
 def protected(parts,basis,pitch):
     # Existing observations retain their IDs. Protect both measured pipes
     # and the unobserved intervals already flagged for joint inspection.
@@ -148,11 +172,9 @@ def protected(parts,basis,pitch):
     for o in parts:
         if "footprint" in o and o["type"] in ("slab","wall"):
             k = o["footprint"]["axis"]
-            if not np.allclose(np.asarray(o["basis"])[:,k],basis[:,2]):
+            if abs(np.asarray(o["basis"])[:,k]@basis[:,2])<.999:
                 continue
-            mid = np.asarray(o["center"])@basis
-            low = np.rint((mid[:2]-np.asarray(o["size"])[[(k+1)%3,(k+2)%3]]/2)/pitch).astype(int)
-            planes.append((mid[2],low,footprint_mask(o["footprint"])))
+            planes.append(projected_mask(o,basis,pitch))
         if o["type"]=="pipe":
             for item in [o,*o.get("gapReviews",[])]:
                 segments.append((*np.asarray(item["center"])@basis,*np.asarray(item["axis"])@basis,
@@ -277,26 +299,102 @@ def survey_surfaces(stations,origin,basis,parts,*,vertical=False):
     return result,total
 
 
-def shifted_cells(points):
+def shifted_cells(points,*,fine=False):
     # Two height offsets protect returns split by a bin boundary. Each
     # local height cluster contributes only its best-supported vote.
     v = np.vstack([cells(points,pitch=FILE_PITCH,offset=offset)
                    for offset in (0.,.015)])
+    coarse = unique_votes(v,.020)
+    if not fine:
+        return coarse
+    # Narrow slices separate planes from nearby clutter without relaxing the RMS limit.
+    thin = [cells(points,pitch=FILE_PITCH,offset=d,depth=.015) for d in (0.,.0075)]
+    return unique_votes(np.vstack([coarse,*thin]),.015)
+
+
+def unique_votes(v,separation):
     if not len(v):
         return v
     v = v[np.lexsort((v[:,2],v[:,1],v[:,0]))]
-    start = np.r_[True,(np.diff(v[:,:2],axis=0)!=0).any(1)|(np.diff(v[:,2])>.020)]
+    start = np.r_[True,(np.diff(v[:,:2],axis=0)!=0).any(1)|(np.diff(v[:,2])>separation)]
     group = np.cumsum(start)
     order = np.lexsort((v[:,4],-v[:,3],group))
     return v[order[np.r_[True,np.diff(group[order])!=0]]]
 
 
-def cloud_surfaces(points,basis,parts):
+def grow_connected(items,train,held,basis,parts):
+    """Expand accepted single-file patches only through independently supported neighbours."""
+    from scipy.ndimage import binary_propagation
+    pitch = FILE_PITCH
+    planes,segments = protected(parts+items,basis,pitch)
+    for i,o in enumerate(items):
+        fp = o["footprint"]
+        level = float(o["center"]@basis[:,2])
+        low = np.rint(((o["center"]@basis)[:2]-o["size"][:2]/2)/pitch).astype(int)-10
+        shape = np.array(fp["shape"])+20
+        def slab(p):
+            lo,hi = np.searchsorted(p[:,2],[level-TOL,level+TOL])
+            near = p[lo:hi]
+            ij = np.floor(near[:,:2]/pitch).astype(int)-low
+            keep = ((ij>=0)&(ij<shape)).all(1)
+            return near[keep],np.ravel_multi_index(ij[keep].T,shape)
+        p,ids = slab(train)
+        test,test_ids = slab(held)
+        if not len(test):
+            continue
+        n = np.bincount(ids,minlength=shape.prod())
+        def mean(v):
+            return np.bincount(ids,weights=v,minlength=len(n))/np.maximum(n,1)
+        x,y,z = p.T
+        xx,yy,xy = mean(x*x)-mean(x)**2,mean(y*y)-mean(y)**2,mean(x*y)-mean(x)*mean(y)
+        spread = .5*(xx+yy-np.hypot(xx-yy,2*xy))
+        eligible = (n>=4)&(spread>=.012**2)&(mean((z-level)**2)<=.008**2)
+        eligible &= np.bincount(test_ids[abs(test[:,2]-level)<=.008],minlength=len(n))>0
+        ij = np.argwhere(eligible.reshape(shape))+low
+        ij = ij[clear_cells(ij,level,planes,segments,pitch)]
+        if not len(ij):
+            continue
+        mask = np.pad(footprint_mask(fp),10)
+        available = mask.copy()
+        available[tuple((ij-low).T)] = True
+        full = binary_propagation(mask,mask=available)
+        extra = full&~mask
+        if not extra.any():
+            continue
+        # Recheck the expanded footprint including less accurate held-out returns.
+        a,b = np.searchsorted(held[:,2],[level-.025,level+.025])
+        nearby = held[a:b]
+        loc = np.floor(nearby[:,:2]/pitch).astype(int)-low
+        keep = ((loc>=0)&(loc<shape)).all(1)
+        keep[keep] = full[tuple(loc[keep].T)]
+        err = abs(nearby[keep,2]-level)
+        if np.median(err)>.008 or np.mean(err<=TOL)<.70:
+            continue
+        checked = np.zeros_like(full)
+        checked[tuple(loc[keep][err<=TOL].T)] = True
+        uv = np.argwhere(full)
+        start,end = uv.min(0),uv.max(0)+1
+        crop = tuple(map(slice,start,end))
+        result = full[crop]
+        if result.mean()<.35:
+            continue
+        fp.update(rects=list(rectangles(result)),shape=list(map(int,result.shape)),occupied=int(full.sum()))
+        o["levelCheck"].update(rects=list(rectangles(checked[crop])),checkedCells=int(checked.sum()),
+            points=len(err),within=int((err<=TOL).sum()),median=float(np.median(err)),grown=int(extra.sum()))
+        o.update(area=round(fp["occupied"]*pitch**2,4),support=o["support"]+int(n[extra.ravel()].sum()),
+                 size=np.r_[(end-start)*pitch,0.],center=basis@np.r_[(low+(start+end)/2)*pitch,level])
+        planes.append((level,low+start,result))
+
+
+def cloud_surfaces(points,basis,parts,*,fine=False):
     q = points@basis
     reserve = np.arange(len(points))%5==4
     held = ordered(q[reserve])
-    v = shifted_cells(q[~reserve])
-    return recover(np.column_stack((v,np.zeros(len(v)))),lambda _:held,[],basis,parts)
+    v = shifted_cells(q[~reserve],fine=fine)
+    items = recover(np.column_stack((v,np.zeros(len(v)))),lambda _:held,[],basis,parts)
+    if fine and items:
+        grow_connected(items,ordered(q[~reserve]),held,basis,parts)
+    return items
 
 
 def wall_frame(points):
@@ -312,14 +410,14 @@ def wall_frame(points):
     return np.eye(3) if abs(basis[0,0]*basis[1,0])<.0005 else basis
 
 
-def wall_surfaces(points,origin,basis,parts,stations=None):
+def wall_surfaces(points,origin,basis,parts,stations=None,*,fine=False):
     """Fit in two right-handed frames, then restore the common building axes."""
     walls = []
     for axis in (0,1):
         order = [(axis+1)%3,(axis+2)%3,axis]
         local = basis[:,order]
         if stations is None:
-            items = cloud_surfaces(points,local,parts)
+            items = cloud_surfaces(points,local,parts,fine=fine)
         else:
             items,_ = survey_surfaces(stations,origin,local,parts,vertical=True)
         for o in items:
@@ -377,7 +475,7 @@ def adjacent_edges(items):
     return count
 
 
-def add_levels(parts,points,origin,basis,meta,cloud=None):
+def add_levels(parts,points,origin,basis,meta,cloud=None,*,first_id=None,fine=False):
     stations = None
     if cloud is None:
         from recap import catalog
@@ -385,13 +483,13 @@ def add_levels(parts,points,origin,basis,meta,cloud=None):
         found,total = survey_surfaces(stations,origin,basis,parts)
     else:
         basis = wall_frame(points)
-        found = cloud_surfaces(points,basis,parts)
+        found = cloud_surfaces(points,basis,parts,fine=fine)
         total = len(points)
-    walls = wall_surfaces(points,origin,basis,parts,stations)
+    walls = wall_surfaces(points,origin,basis,parts,stations,fine=fine)
     if stations:
         from wall_detail import observations, recover as refine_walls
         refine_walls(walls,parts,observations(walls,stations,origin))
-    begin = max((o["id"] for o in parts),default=0)+1
+    begin = first_id if first_id is not None else max((o["id"] for o in parts),default=0)+1
     for i,o in enumerate(found+walls,begin):
         o["id"] = i
         parts.append(o)

@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import unittest
 from zipfile import ZipFile
 
@@ -28,6 +29,12 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(last["scene"]["origin"][2],3.)
         with ZipFile(io.BytesIO(base64.b64decode(last["archive"]))) as z:
             self.assertIsNone(z.testzip())
+            run = json.loads(z.read("result.json"))["run"]
+            seconds = run["processingSeconds"]
+            self.assertGreaterEqual(seconds,0)
+            self.assertLessEqual(seconds,run["elapsed"])
+            self.assertEqual(last["scene"]["run"]["processingSeconds"],seconds)
+            self.assertIn(f'"processingSeconds": {seconds}',z.read("result.html").decode())
             self.assertEqual(set(z.namelist()),{"result.html","result.csv","result.json","result.ply"})
 
     def test_short_transfer(self):

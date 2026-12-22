@@ -79,18 +79,20 @@ def candidate(a, b, points, tree):
     return score, obj, R-gaps
 
 
-def connect(objects, points, *, defer_links=False):
+def connect(objects, points, *, defer_links=False, new_ids=None):
     """Update a fresh scene in place. Each pipe end belongs to at most one bend."""
-    pipes = [o for o in objects if o["type"] == "pipe"]
+    pipes = [o for o in objects if o["type"] == "pipe" and o.get("method")!="scan-link"]
     if len(pipes) < 2:
         return
     tree = cKDTree(points)
     options = []
     for a, b in combinations(pipes, 2):
+        if new_ids is not None and a["id"] not in new_ids and b["id"] not in new_ids:
+            continue
         hit = candidate(a, b, points, tree)
         if hit:
             options.append(hit)
-    taken = set()
+    taken = {(key,end) for o in objects if "pipeIds" in o for key,end in zip(o["pipeIds"],o["ends"])}
     index = {o["id"]: o for o in pipes}
     next_id = max(o["id"] for o in objects) + 1
     for _, obj, trim in sorted(options, reverse=True, key=lambda x: x[0]):
@@ -108,4 +110,7 @@ def connect(objects, points, *, defer_links=False):
         objects.append(obj)
         next_id += 1
     from pipe_links import link_pipes
+    if new_ids is not None:
+        for pipe in pipes:
+            pipe.pop("gapReviews",None)
     link_pipes(objects, points, tree, defer=defer_links)

@@ -205,8 +205,11 @@ async function checkImport(browser) {
   const done = { stage: 'done', scene, archive: 'AA==' };
   const failure = { stage: 'error', message: 'Ошибка проверки IFC.' };
   let events = [preview, done];
-  await page.route('http://localhost:8765/**', route => {
+  let release;
+  const firstRequest = new Promise(resolve => { release = resolve; });
+  await page.route('http://localhost:8765/**', async route => {
     if (route.request().method() === 'POST') {
+      await firstRequest;
       return route.fulfill({
         contentType: 'application/x-ndjson',
         body: events.map(event => JSON.stringify(event) + '\n').join(''),
@@ -220,10 +223,21 @@ async function checkImport(browser) {
     await page.waitForSelector('#upload:enabled');
   };
   await page.goto('http://localhost:8765/');
-  await run([preview, done]);
+  assert.deepEqual(await page.evaluate(() => [59.99,3601.2].map(durationText)), ['01:00,0','1:00:01,2']);
+  await page.click('#workshop');
+  await page.waitForFunction(() => /^00:0[0-9],[1-9]$/.test(document.querySelector('#jobClock').textContent));
+  assert.ok(await page.isVisible('#jobClock'));
+  release();
+  await page.waitForSelector('#upload:enabled');
   assert.ok(await page.isVisible('#archive'));
+  const time = await page.innerText('#jobClock');
+  await page.waitForTimeout(220);
+  assert.equal(await page.innerText('#jobClock'), time);
+  assert.equal(await page.innerText('#fileClock'), 'Импорт · '+time);
   await page.click('#upload');
   await run([failure]);
+  assert.equal(await page.innerText('#jobClock'), time);
+  assert.equal(await page.innerText('#fileClock'), 'Импорт · '+time);
   assert.match(await page.innerText('#fileError'), /Ошибка проверки/);
   await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#archive'));

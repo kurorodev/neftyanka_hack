@@ -64,7 +64,7 @@ def survey():
     return points-origin,origin,basis,pipes+steel,meta
 
 
-def file_points(path, units, width):
+def file_points(path, units, width, *, max_points=MAX_POINTS, core_limit=CORE_LIMIT):
     """Spool by core, then limit dense cells before loading the working sample."""
     from dense_planes import files_xyz
     basis = np.eye(3)
@@ -88,12 +88,12 @@ def file_points(path, units, width):
                     local[idx].tofile(dst)
         if sum(sizes.values())<100:
             raise ValueError("Нужно не менее 100 точек")
-        limit = CORE_LIMIT
-        if sum(min(limit,n) for n in sizes.values())>MAX_POINTS:
+        limit = core_limit
+        if sum(min(limit,n) for n in sizes.values())>max_points:
             lo,hi = 1,limit
             while lo<hi:
                 mid=(lo+hi+1)//2
-                if sum(min(mid,n) for n in sizes.values())<=MAX_POINTS:
+                if sum(min(mid,n) for n in sizes.values())<=max_points:
                     lo=mid
                 else:
                     hi=mid-1
@@ -262,7 +262,7 @@ def merge(candidates):
                       multiBlock=sum(len(o["blocks"])>1 for o in parts))
 
 
-def corner_fit(o,points,tree):
+def corner_fit(o,points,tree,*,boundary=False):
     """Two perpendicular tangent planes can look like arcs near a wall/floor joint."""
     u,r,h = o["axis"],o["radius"],o["length"]/2
     if abs(u[2])>.01:
@@ -275,18 +275,24 @@ def corner_fit(o,points,tree):
     v = v[abs(z)<h]
     a,b = v@x,v@y
     tol = min(.012,.12*r)
-    ring = abs(np.hypot(a,b)-r)<tol
+    ring = abs(np.hypot(a,b)-r)<(min(.012,.14*r) if boundary else tol)
+    if boundary:
+        tol = min(.016,.14*r)
     if ring.sum()<40:
         return False
     def plane(depth,across):
         for sign in (-1,1):
             on = across[abs(depth-sign*r)<tol]/r
             wings = [((k*on>.62)&(k*on<1.6)).sum() for k in (-1,1)]
-            if (abs(on)<.6).sum()>=20 and min(wings)>=12 and min(wings)>=.15*(abs(on)<.6).sum():
+            middle = (abs(on)<.6).sum()
+            # At the outer edge a floor or wall can stop exactly at the joint.
+            if boundary and middle>=18 and max(wings)>=max(12,.32*middle):
+                yield abs(depth[ring]-sign*r)<tol
+            elif not boundary and middle>=20 and min(wings)>=max(12,.15*middle):
                 yield abs(depth[ring]-sign*r)<tol
     # Keep a pipe running beside two walls if its curved surface has its own support.
     first,second = list(plane(a,b)),list(plane(b,a))
-    return bool(first and second and np.mean(np.logical_or.reduce(first+second))>.90)
+    return bool(first and second and np.mean(np.logical_or.reduce(first+second))>(.86 if boundary else .90))
 
 
 def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):

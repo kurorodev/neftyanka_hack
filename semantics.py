@@ -52,7 +52,8 @@ def distance(points, o, basis):
     return np.linalg.norm(np.maximum(0., q-[w, h, length]), axis=1)
 
 
-def assign(points, objects, basis, tree=None):
+def assign(points, objects, basis, tree=None, *, ifc_hits=None):
+    from planar import is_panel
     ids = np.zeros(len(points), dtype="<u4")
     labels = np.zeros(len(points), dtype=np.uint8)
     best = np.full(len(points), np.inf)
@@ -82,6 +83,9 @@ def assign(points, objects, basis, tree=None):
         if not len(idx):
             continue
         error = distance(points[idx], o, basis)
+        # A non-exported candidate can be closer. Count the union of IFC supports independently.
+        if ifc_hits is not None and (kind not in ("wall","slab") or is_panel(o)):
+            ifc_hits[idx[error<=tol]] = True
         keep = (error <= tol) & (error < best[idx])
         chosen = idx[keep]
         best[chosen] = error[keep]

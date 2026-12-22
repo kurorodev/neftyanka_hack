@@ -33,9 +33,16 @@ def check(root):
             print(last["stage"], flush=True)
         assert last and last["stage"] == "done", (last or {}).get("message")
         assert last["scene"]["objects"] and last["ifc"]
+        assert last["scene"]["run"]["objects"]["pipe"] == 6, "Unexpected workshop pipe count"
         with ZipFile(io.BytesIO(base64.b64decode(last["archive"]))) as archive:
             assert archive.testzip() is None
-            assert set(archive.namelist()) == {"result." + ext for ext in ("json", "csv", "html", "ifc", "ply")}
+            expected = {"result." + ext for ext in ("json","csv","html","ifc","ply")}
+            if last["scene"].get("frameDraft") or last["scene"].get("surface"):
+                expected.add("result.concept.ifc")
+                assert b"ISO-10303-21;" in archive.read("result.concept.ifc")
+            if last["scene"].get("layout"):
+                expected.add("result.layout.ifc")
+            assert set(archive.namelist()) == expected
             assert b"ISO-10303-21;" in archive.read("result.ifc")
             print("IFC OK,", len(last["scene"]["objects"]), "objects")
         connection.close()
