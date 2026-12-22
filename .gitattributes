@@ -2,3 +2,4 @@
 *.command text eol=lf
 *.laz binary
 *.pt binary
+macos/appcast.xml -text

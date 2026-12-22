@@ -10,8 +10,12 @@ from zipfile import ZipFile
 
 
 def check(root):
-    python = root / "runtime/python.exe" if sys.platform == "win32" else sys.executable
-    server = subprocess.Popen([python, "-B", "-X", "utf8", "app/server.py"],
+    if root.suffix == ".app":
+        root = root / "Contents/Resources"
+        python = root / "python/bin/python3"
+    else:
+        python = root / "runtime/python.exe" if sys.platform == "win32" else sys.executable
+    server = subprocess.Popen([python, "-E", "-s", "-B", "-X", "utf8", "app/server.py"],
                               cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         port = int(server.stdout.readline())

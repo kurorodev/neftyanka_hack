@@ -30,7 +30,7 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
           "INSTALL_DIR=$dest" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Import LAZ and validate IFC and ZIP from installed app
-        run: python windows/smoke.py "$env:INSTALL_DIR"
+        run: python desktop/smoke.py "$env:INSTALL_DIR"
       - name: Open the installed window and verify WebGL and import controls
         timeout-minutes: 4
         run: |

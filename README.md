@@ -4,6 +4,12 @@
 
 ![Синтетический цех в просмотрщике «Ось»](Workshop-preview.png)
 
+## Приложение для macOS
+
+На Mac с Apple Silicon и macOS 14 или новее откройте DMG, перетащите **OsBIM** в «Программы» и запустите оттуда. Для выбора скана нажмите **⌘O**. Номер версии отображается в меню «Ось BIM → О программе». Команда «Проверить обновления…» обращается к опубликованному каналу версий.
+
+[История версий](macos/versions.json) · [Сборка, проверка и выпуск](macos/README.md)
+
 ## Приложение для Windows x64
 
 1. В [GitHub Actions](https://github.com/kurorodev/neftyanka_hack/actions/workflows/windows.yml) откройте успешную сборку ветки `feature/windows-desktop`. В разделе **Artifacts** скачайте **OsBIM-Windows-x64** и распакуйте ZIP.
@@ -18,7 +24,7 @@
 
 ```powershell
 python windows/build.py
-python windows/smoke.py build/windows/OsBIM
+python desktop/smoke.py build/windows/OsBIM
 ./windows/setup.ps1 -Unsigned
 ```
 

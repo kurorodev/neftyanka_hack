@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Ось BIM — macOS</title>
+    <sparkle:bundleIdentifier>org.kurorodev.osbim</sparkle:bundleIdentifier>
+    <item>
+      <title>Ось BIM 1.0.0</title>
+      <description>Первый выпуск для macOS на Apple Silicon.&lt;br&gt;Импорт облаков точек и экспорт IFC, JSON и ZIP в отдельном окне.&lt;br&gt;Проверка подписанных обновлений из меню приложения.</description>
+      <sparkle:version>1</sparkle:version>
+      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <link>https://github.com/kurorodev/neftyanka_hack/releases</link>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: 2CsV5PSo05OU4D7XHHg80ylIDMi1wYEaPF09pgn6snOfS6sUTEYO+eZTRz21mRusiu04S/NpM50lK20zOn7pCw==
+length: 1157
+-->

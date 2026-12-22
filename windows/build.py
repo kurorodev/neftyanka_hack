@@ -79,7 +79,7 @@ def main():
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, app)
-    for path in [HERE / "server.py", ROOT / "viewer.html", ROOT / "section.pt", ROOT / "Sample-workshop.laz"]:
+    for path in [ROOT / "desktop/server.py", ROOT / "viewer.html", ROOT / "section.pt", ROOT / "Sample-workshop.laz"]:
         shutil.copy2(path, app)
     print(OUTPUT / "OsBIM.exe")
 
