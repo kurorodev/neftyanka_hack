@@ -53,6 +53,7 @@ export function audit(doc){
  const axes=[];
  doc.elements.forEach((e,i)=>{
   if(!e.kind)return;
+  if(e.projection&&e.projection.planScale!==doc.scale)add('Изменён масштаб плана',i,'Перепроверьте сопоставление с проекцией');
   const s=segment(e,i,doc.scale);
   if(!(Math.hypot(...s.v)>=1)){add('Некорректная длина',i,'Ось короче 1 мм');return}
   if(e.assumed?.length)add('Размеры по шаблону',i,e.assumed.join(' · '));
@@ -109,4 +110,66 @@ export function audit(doc){
   if(!supported)add('Не найдена опора',p.i,'Нет контакта с балкой или стойкой трубы в пределах 2 мм');
  }
  return groups;
+}
+
+// Input ordinate from plan X/Y, elevation model space (horizontal, vertical).
+// Mapping and tolerances are explicit. Do not assign a single line to multiple objects.
+export function matchElevation(plan,view,{axis=0,offset=0,datum=0,sign=1,tolerance=2}={}){
+ if(!plan.scale||!view.scale||![0,1].includes(axis)||![-1,1].includes(sign)||
+    ![offset,datum,tolerance].every(Number.isFinite)||tolerance<=0||tolerance>100)
+  throw Error('Проверьте единицы чертежей, начало координат и допуск 0–100 мм.');
+ if(view.floors)throw Error('Для фасада нужен отдельный DXF с осями в плоскости листа.');
+ const xy=p=>[sign*p[0]*view.scale+offset,p[1]*view.scale+datum];
+ const lines=[];
+ view.elements.forEach((v,j)=>{
+  if(!v.b||v.dz||v.conflicts?.kind)return;
+  const a=xy(v.a),b=xy(v.b);
+  const kind=v.kind||v.suggestions?.kind?.value||'';
+  const vertical=Math.abs(a[0]-b[0])<=tolerance&&Math.abs(a[1]-b[1])>tolerance;
+  if(vertical&&kind&&kind!=='column')return;
+  lines.push({a,b,j,kind,vertical,lo:Math.min(a[0],b[0]),hi:Math.max(a[0],b[0])});
+ });
+ if(!lines.length)throw Error('Не найдены оси разреза в плоскости XY.');
+ const uses=new Map(),rows=[];
+ lines.sort((a,b)=>a.lo-b.lo);
+ let checks=0;
+ plan.elements.forEach((e,i)=>{
+  if(!['beam','column','pipe'].includes(e.kind))return;
+  const x=e.a[axis]*plan.scale,y=(e.b||e.a)[axis]*plan.scale;
+  const lo=Math.min(x,y),hi=Math.max(x,y);
+  if(e.b&&hi-lo<=tolerance)return;
+  const row={i,matches:0};
+  rows.push(row);
+  let l=0,r=lines.length;
+  while(l<r){
+   const m=(l+r)>>1;
+   if(lines[m].lo<lo-tolerance)l=m+1;else r=m;
+  }
+  for(let k=l;k<lines.length&&lines[k].lo<=lo+tolerance;k++){
+   if(++checks>1000000)throw Error('Слишком много совпадающих осей. Выделите один пролёт.');
+   const v=lines[k];
+   if(v.kind&&v.kind!==e.kind||v.vertical!==!e.b||Math.abs(hi-v.hi)>tolerance)continue;
+   row.matches++;uses.set(v.j,(uses.get(v.j)||0)+1);
+   if(row.matches!==1)continue;
+   const [a,b]=e.b?((y>x)===(v.b[0]>v.a[0])?[v.a,v.b]:[v.b,v.a])
+                     :(v.a[1]<=v.b[1]?[v.a,v.b]:[v.b,v.a]);
+   row.j=v.j;
+   row.values={level:rounded(a[1]),[e.b?'rise':'height']:rounded(b[1]-a[1])};
+  }
+ });
+ for(const row of rows){
+  const e=plan.elements[row.i];
+  if(!row.matches)row.state='missing';
+  else if(row.matches>1||uses.get(row.j)>1)row.state='ambiguous';
+  else if(Math.abs(row.values.level)>1e7||Math.abs(row.values.rise||0)>1e6||
+          row.values.height>1e6||row.values.height<1)row.state='invalid';
+  else{
+   const changes=Object.keys(row.values).filter(k=>Math.abs(row.values[k]-e[k])>.0001);
+   const known=k=>e.edited?.includes(k)||e.origins?.[k]||e.floor!==undefined||e.bulk||
+        (k==='level'&&(e.z||e.dz))||(k==='rise'&&e.dz);
+   const conflict=changes.some(k=>known(k));
+   row.state=conflict?'conflict':changes.length||!known('level')||(e.projection&&e.projection.planScale!==plan.scale)?'ready':'same';
+  }
+ }
+ return rows;
 }

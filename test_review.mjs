@@ -24,3 +24,29 @@ test('Compare numeric override with dimension, preserve unknown text',()=>{
  const notes=['6 м','6000','5950','по месту'].map(override=>({value:6,a:[0,0],override}));
  assert.deepEqual(dimensionChecks(notes,1000).map(d=>d.conflict),[false,false,true,false]);
 });
+
+import {matchElevation} from './track2_ui/review.mjs';
+const col={kind:'column',a:[2000,0],b:null,level:0,height:3150};
+const beam={kind:'beam',a:[2000,0],b:[6000,0],level:3000,rise:0};
+const drawing=(...elements)=>({scale:1,elements});
+test('Reversed elevation slope, metres, insertion offset, lower column datum',()=>{
+ const view={scale:1000,elements:[{a:[7,5],b:[3,4]},{a:[3,4],b:[3,.5]}]};
+ const rows=matchElevation(drawing(col,beam),view,{offset:-1000,datum:-1000});
+ assert.deepEqual(rows.map(r=>r.values),[{level:-500,height:3500},{level:3000,rise:1000}]);
+ assert.deepEqual(rows.map(r=>r.state),['ready','ready']);
+});
+test('Many-to-one and one-to-many cannot be bulk applied',()=>{
+ const l={a:[2000,4000],b:[6000,4000]};
+ assert.deepEqual(matchElevation(drawing(beam,beam),drawing(l)).map(r=>r.state),['ambiguous','ambiguous']);
+ assert.equal(matchElevation(drawing(beam),drawing(l,l))[0].state,'ambiguous');
+ assert.equal(matchElevation(drawing({...beam,edited:['level']}),drawing(l))[0].state,'conflict');
+ assert.equal(matchElevation(drawing(beam),drawing({...l,kind:'pipe'}))[0].state,'missing');
+});
+test('Side projection, mirroring and tolerance',()=>{
+ const p=drawing({...beam,a:[0,2000],b:[0,6000]});
+ const v=drawing({a:[-6001,5000],b:[-2000,4000]});
+ const opts={axis:1,sign:-1};
+ assert.deepEqual(matchElevation(p,v,opts)[0].values,{level:4000,rise:1000});
+ assert.equal(matchElevation(p,v,{...opts,tolerance:.5})[0].state,'missing');
+ assert.throws(()=>matchElevation(p,v,{tolerance:0}));
+});
