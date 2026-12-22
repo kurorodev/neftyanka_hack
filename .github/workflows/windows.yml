@@ -22,7 +22,7 @@ jobs:
       - name: Build x64 workstation
         run: python windows/build.py
       - name: Build offline installer
-        run: ./windows/setup.ps1
+        run: ./windows/setup.ps1 -Unsigned
       - name: Install in a clean directory
         run: |
           $dest = "$env:RUNNER_TEMP\Os BIM"

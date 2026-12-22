@@ -19,10 +19,21 @@
 ```powershell
 python windows/build.py
 python windows/smoke.py build/windows/OsBIM
-./windows/setup.ps1
+./windows/setup.ps1 -Unsigned
 ```
 
 Установщик появится в `build/windows/OsBIM-Setup-x64.exe`. Для запуска без установки скопируйте **всю** папку `build/windows/OsBIM` и откройте внутри неё `OsBIM.exe`. Для этого варианта WebView2 и Visual C++ x64 должны быть установлены в системе. Команда `windows/build.py` заново создаёт каталог сборки `build/windows/OsBIM`.
+
+### Подпись выпуска для Windows
+
+Сборка GitHub Actions с флагом `-Unsigned` предназначена для тестирования. Для подписи соберите приложение на Windows командой `python windows/build.py`, затем в Developer PowerShell с Windows SDK и доступным `signtool.exe` выполните
+
+```powershell
+Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Select-Object Subject, Thumbprint
+./windows/setup.ps1 -CertificateThumbprint 'ОТПЕЧАТОК_СЕРТИФИКАТА'
+```
+
+Нужен действующий сертификат подписи кода от доверенного издателя с доступом к ключу на машине сборки. Скрипт подписывает приложение, установщик и деинсталлятор, проверяет подписи приложения и установщика. При ошибке подписи сборка прерывается. Перед распространением проверьте установку, обработку LAZ и экспорт IFC на Windows 11 с включённым Smart App Control. Windows также проверяет загружаемые сторонние библиотеки.
 
 ## Просмотр в браузере
 

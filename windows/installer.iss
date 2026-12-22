@@ -16,6 +16,10 @@ Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
+#ifdef SIGNED_BUILD
+SignTool=osbim
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
