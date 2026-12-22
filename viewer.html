@@ -572,6 +572,7 @@ footer{padding:0 12px;height:var(--bottom);font-size:12px;gap:20px;background:#2
 #state:before{content:'';width:7px;height:7px;background:#77cbac;border-radius:50%}
 #coords{margin-left:auto}
 #coords,#magnification{font:12px ui-monospace,monospace}
+body:not(.empty) #windowsUpdates, #windowsUpdates[hidden]{display:none}
 body.empty{--bar:0px}
 body.empty :is(#bar,#menus,#properties,#fileTab,.grip,.dockHead,#magnification,#state){display:none}
 body.empty main{height:calc(100dvh - var(--head) - var(--bottom));background:#191e26}
@@ -786,6 +787,7 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
   </svg>
   <strong>Ось<span class="desk"> BIM</span></strong><div id="menus" class="desk"></div><span class="desktop sub">КУ-2</span>
  </div>
+ <button id="windowsUpdates" hidden></button>
  <div class="row actions">
   <small id="mode" class="desktop"></small>
   <button id="contrast" aria-pressed="false" aria-label="Повышенный контраст" title="Повышенный контраст">◐</button>
@@ -1937,6 +1939,15 @@ const menuActions={
  layout:()=>{for(const side of ['left','right']){document.body.style.removeProperty('--'+side+'Width');setDock(side,true)}},
  shortcuts:()=>$('keys').showModal()
 };
+if(config.local && window.osBimVersion && window.chrome?.webview){
+ commands['Справка'].push(['О программе и версиях','history'],['Проверить обновления…','updates']);
+ menuActions.history=()=>window.chrome.webview.postMessage('history');
+ menuActions.updates=()=>window.chrome.webview.postMessage('updates');
+ const updates=$('windowsUpdates');
+ updates.textContent='v'+window.osBimVersion+' · Проверить обновления';
+ updates.onclick=menuActions.updates;
+ updates.hidden=false;
+}
 const keyMap=new Map();
 function available(id){
  if(id==='find')return !$('objects').hidden;

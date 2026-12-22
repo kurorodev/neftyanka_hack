@@ -62,3 +62,5 @@ ScanBIM-remote.ipynb
 
 # Local native builds and dependency caches
 /build/
+
+!windows/versions.json

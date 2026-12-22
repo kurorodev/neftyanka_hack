@@ -10,7 +10,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
-$compilerArgs = @('/Qp')
+$exe = Get-Item "build/windows/OsBIM/OsBIM.exe"
+$version = '{0}.{1}.{2}' -f $exe.VersionInfo.FileMajorPart, $exe.VersionInfo.FileMinorPart, $exe.VersionInfo.FileBuildPart
+$build = $exe.VersionInfo.FilePrivatePart
+if (!$version -or !$build) { throw 'Rebuild the Windows launcher before packaging' }
+$compilerArgs = @('/Qp', "/DOsBIMVersion=$version", "/DBuildNumber=$build")
 if ($PSCmdlet.ParameterSetName -eq 'Signed') {
     $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
         Where-Object { $_.Thumbprint -eq $CertificateThumbprint -and $_.HasPrivateKey }
