@@ -1,0 +1,396 @@
+import * as T from 'three';
+import {OrbitControls} from '/orbit.js';
+
+const $=id=>document.getElementById(id);
+const names={pipe:'Труба',beam:'Балка',column:'Колонна'};
+const colors={column:'#a2b9cb',beam:'#669ae3',pipe:'#e6ab55'};
+let doc, sourceFile, selected=-1, mode='select', first, base, box, calibration, report, history=[], busy=false;
+const status=(text,error=false)=>{ $('status').textContent=text; $('status').classList.toggle('error',error) };
+async function request(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'X-Track':'2'},body:data});
+ if(!r.ok)throw Error((await r.json()).error||'Ошибка сервера');
+ return path==='/export'?r.blob():r.json();
+}
+async function run(action){
+ if(busy)return;
+ busy=true;
+ $('workspace').parentElement.inert=true;
+ document.querySelector('header').inert=true;
+ try{await action()}catch(e){status(e.message,true)}
+ finally{busy=false;$('workspace').parentElement.inert=false;document.querySelector('header').inert=false}
+}
+function save(blob,name){
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(blob);link.download=name;link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+function payload(){
+ if(!doc?.scale)throw Error('Сначала задайте масштаб.');
+ return {scale:doc.scale,elements:doc.elements};
+}
+function updateSources(){
+ for(const e of doc.elements){
+  if(e.bulk){e.source='Параметры назначены по слою';continue}
+  const stated=[];
+  if(e.z&&doc.scale&&!e.manual)stated.push('Z из DXF');
+  if(e.kind==='pipe'&&/^PIPE_\d+$/i.test(e.layer)&&!e.edited.includes('diameter'))stated.push('Ø из слоя DXF');
+  const labels={level:'Z',height:'высота',depth:'профиль',width:'ширина',diameter:'Ø'};
+  if(e.edited.length)stated.push('вручную — '+e.edited.map(k=>labels[k]).join(', '));
+  if(stated.length===0||fields(e).length>e.edited.length+Number(!!e.z&&!!doc.scale&&!e.manual)+Number(stated.includes('Ø из слоя DXF')))stated.push('остальные размеры по шаблону');
+  e.source=stated.join(' · ');
+ }
+}
+function activate(tab){
+ for(const b of document.querySelectorAll('[data-tab]')){
+  $(b.dataset.tab).hidden=b.dataset.tab!==tab;b.classList.toggle('active',b.dataset.tab===tab);
+ }
+}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>activate(b.dataset.tab);
+function parameters(e,kind){
+ e.kind=kind;
+ e.level=e.z && doc.scale ? e.z*doc.scale : {column:0,beam:3000,pipe:3400}[kind]??0;
+ e.height=3150;e.depth=300;e.width=200;
+ e.diameter=e.diameter||219;
+ e.edited=[];e.bulk=false;
+ e.manual=false;
+}
+async function load(file,page=0){
+ status('Чтение чертежа…');
+ const sample=!file;
+ const raw=file||await (await fetch('/rack.dxf')).blob();
+ if(raw.size>16777216)throw Error('Файл больше 16 МиБ.');
+ const pdf=file?.name.toLowerCase().endsWith('.pdf');
+ if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
+ const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
+ doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
+ for(const e of doc.elements)parameters(e,e.kind);
+ selected=doc.elements.findIndex(e=>e.kind);
+ if(selected<0&&doc.elements.length)selected=0;
+ $('name').textContent=file?.name||'Учебная эстакада · 12 × 4 м';
+ $('example').disabled=!sample;
+ $('origin').textContent=pdf?'Лист PDF · обведите оси после калибровки':(sample?'Учебный DXF':'DXF · пространство модели')+
+  (doc.scale?' · масштаб из единиц файла':' · единицы не определены');
+ $('pages').replaceChildren();$('pages').hidden=!(doc.pages>1);
+ for(let i=0;i<doc.pages;i++)$('pages').add(new Option('Лист '+(i+1),i,false,i===page));
+ $('notice').textContent=Object.entries(doc.skipped).map(([k,n])=>'Пропущено '+k+' × '+n).join(' · ');
+ if(pdf)base=[0,0,doc.width,doc.height];
+ else{
+  const pts=doc.elements.flatMap(e=>e.b?[e.a,e.b]:[e.a]);
+  const x=pts.map(p=>p[0]),y=pts.map(p=>-p[1]);
+  const w=Math.max(...x)-Math.min(...x),h=Math.max(...y)-Math.min(...y);
+  const gap=Math.max(w,h,doc.elements[0].r||1)*.09;
+  base=[Math.min(...x)-gap,Math.min(...y)-gap,w+2*gap,h+2*gap];
+ }
+ box=[...base];activate('props');setMode(doc.scale?'select':'scale');refresh(true);
+ status(sample?'Учебный проект · размеры профилей и высоты по шаблону':'Проверьте масштаб, типы и отметки перед экспортом.');
+}
+function confirmReset(){return !history.length||confirm('Заменить текущий план? Несохранённые изменения будут потеряны.')}
+$('demo').onclick=()=>{if(confirmReset())run(()=>load())};
+$('open').onclick=()=>$('drawing').click();
+$('drawing').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&confirmReset())run(()=>load(f))};
+$('pages').onchange=e=>{
+ const index=+e.target.value;
+ if(confirmReset())run(()=>load(sourceFile,index));else e.target.value=doc.page;
+};
+function remember(){
+ history.push({elements:structuredClone(doc.elements),scale:doc.scale,selected});
+ if(history.length>20)history.shift();
+ report=null;
+}
+$('undo').onclick=()=>{
+ if(!history.length)return;
+ const old=history.pop();doc.elements=old.elements;doc.scale=old.scale;selected=old.selected;
+ report=null;setMode('select');refresh(true);status('Изменение отменено');
+};
+function changeScale(factor){
+ if(!(factor>=1e-8&&factor<=1e7)){status('Недопустимый масштаб',true);$('factor').value=doc.scale;return}
+ remember();doc.scale=factor;
+ for(const e of doc.elements)if(e.z&&!e.manual)e.level=e.z*factor;
+ setMode('select');refresh(true);status('Масштаб обновлён. Проверьте отметки.');
+}
+$('factor').onchange=e=>changeScale(+e.target.value);
+function fields(e){
+ return e.kind==='column'?['level','height','width','depth']:e.kind==='beam'?['level','width','depth']:e.kind==='pipe'?['level','diameter']:[];
+}
+function inspect(){
+ const e=doc.elements[selected];
+ $('factor').value=doc.scale??'';
+ $('selection').textContent=e?(names[e.kind]||'Контур')+' № '+(selected+1):'Нет выбора';
+ $('source').textContent=e?e.layer+(e.kind?' · '+e.source:''):'Выберите линию или добавьте элемент на плане.';
+ if(e?.b&&doc.scale){
+  const length=Math.hypot(e.b[0]-e.a[0],e.b[1]-e.a[1])*doc.scale;
+  $('source').textContent+=' · длина '+length.toFixed(1)+' мм';
+ }
+ $('fields').replaceChildren();$('kind').disabled=!e;$('kind').value=e?.kind||'';
+ for(const option of $('kind').options)option.disabled=!!(option.value&&e&&((option.value==='column')===!!e.b));
+ $('layer').disabled=!e;$('remove').disabled=!e?.kind;
+ const labels={level:e?.kind==='column'?'Низ, мм':'Ось Z, мм',height:'Высота, мм',width:'Ширина, мм',depth:'Высота профиля, мм',diameter:'Наружный Ø, мм'};
+ if(e)for(const key of fields(e)){
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.textContent=labels[key];input.type='number';input.step='any';input.value=e[key];input.id=key;
+  input.onchange=()=>{
+   const value=input.valueAsNumber;
+   if(!Number.isFinite(value)||value<({width:30,depth:30,height:1,diameter:2}[key]??-1e7)||value>({width:5000,depth:5000,height:1e6,diameter:10000}[key]??1e7)){
+    status('Недопустимый размер или отметка',true);input.value=e[key];return
+   }
+   remember();e[key]=value;if(key==='level')e.manual=true;
+   if(!e.edited.includes(key))e.edited.push(key);
+   refresh();status('Размер обновлён');
+  };
+  label.append(input);$('fields').append(label);
+ }
+ $('info').textContent=e?.kind==='pipe'?'Показан наружный габарит без толщины стенки.':e?.kind?'Условный двутавр · стенка и полки 10 мм.':'Линия — ось балки или трубы. Точка или центр окружности — колонна.';
+ const groups=new Map();
+ doc.elements.forEach((v,i)=>{if(!groups.has(v.layer))groups.set(v.layer,[]);groups.get(v.layer).push(i)});
+ $('layers').replaceChildren();
+ for(const [name,ids] of groups){
+  const b=document.createElement('button');b.textContent=name;b.classList.toggle('active',name===e?.layer);
+  const n=document.createElement('span');n.textContent=ids.filter(i=>doc.elements[i].kind).length+' / '+ids.length;b.append(n);
+  b.onclick=()=>select(ids[(ids.indexOf(selected)+1)%ids.length]);$('layers').append(b);
+ }
+}
+$('kind').onchange=()=>{
+ const e=doc.elements[selected];remember();parameters(e,$('kind').value);refresh(true);
+};
+$('remove').onclick=()=>{remember();doc.elements[selected].kind='';refresh()};
+$('layer').onclick=()=>{
+ const e=doc.elements[selected],matches=doc.elements.filter(v=>v.layer===e.layer&&!!v.b===!!e.b);
+ if(!confirm('Перенести тип и все параметры на '+matches.length+' элементов слоя '+e.layer+'?'))return;
+ remember();
+ for(const v of matches){
+  v.kind=e.kind;v.manual=true;v.bulk=true;
+  for(const key of fields(e))v[key]=e[key];
+ }
+ refresh(true);
+};
+function select(i){selected=i;inspect();paint();renderModel(false)}
+const plan=$('plan');
+function setMode(m){
+ first=null;mode=m;
+ for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',m===b.dataset.mode);
+ $('hint').textContent=({select:'Выберите элемент · колесо — масштаб · перетаскивание — сдвиг',column:'Укажите центр колонны · Esc — выход',scale:'Укажите два конца отрезка известной длины · Esc — отмена'})[m]||'Укажите начало и конец оси · Esc — выход';
+ plan.style.cursor=m==='select'?'default':'crosshair';
+}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{setMode(b.dataset.mode);paint()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMode('select');paint()}});
+function svg(tag,attrs){
+ const node=document.createElementNS(plan.namespaceURI,tag);
+ for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+ plan.append(node);return node;
+}
+function color(i){
+ const e=doc.elements[i],row=report?.byId.get(i+1);
+ if(row)return !row.valid?'#87929e':row.mm>+$('tolerance').value?'#df4935':'#19a785';
+ return colors[e.kind]||'#b7c3ca';
+}
+function paint(){
+ plan.setAttribute('viewBox',box.join(' '));plan.replaceChildren();
+ const unit=1/(plan.getScreenCTM()?.a||1);
+ if(doc.image)svg('image',{href:'data:image/png;base64,'+doc.image,x:0,y:0,width:doc.width,height:doc.height});
+ const order=doc.elements.map((e,i)=>i).sort((a,b)=>Number(!!doc.elements[a].kind)-Number(!!doc.elements[b].kind)||Number(!!doc.elements[b].b)-Number(!!doc.elements[a].b));
+ for(const i of order){
+  const e=doc.elements[i],sel=i===selected, ink=sel?'#0472ed':color(i);
+  if(e.b){
+   const attrs={x1:e.a[0],y1:-e.a[1],x2:e.b[0],y2:-e.b[1],'data-id':i};
+   svg('line',{...attrs,stroke:ink,'stroke-width':unit*(sel?4:e.kind?2.4:1),'stroke-dasharray':e.kind?'none':unit*5});
+   svg('line',{...attrs,stroke:'transparent','stroke-width':unit*10});
+  }else svg('circle',{cx:e.a[0],cy:-e.a[1],r:Math.max(e.r||0,unit*5),fill:e.kind?ink:'white',stroke:sel?'#003c87':'#435b74','stroke-width':unit*1.5,'data-id':i});
+ }
+ if(!sourceFile){
+  const note=(x,y,text,anchor='middle')=>{
+   const t=svg('text',{x,y,'text-anchor':anchor,fill:'#425975','font-size':unit*12,'pointer-events':'none'});
+   t.textContent=text;
+  };
+  if(box[2]<=base[2]*1.3 && plan.clientWidth>680){
+   for(let j=0;j<4;j++)note(j*4000,-4900,String(j+1));
+   for(let j=0;j<3;j++)note(j*4000+2000,980,String(Math.round(4000*doc.scale))+' мм');
+   note(-1170,-3900,'Б');note(-1170,100,'А');
+   for(const [i,e] of doc.elements.entries())if(e.kind==='pipe'&&e.layer.startsWith('PIPE_'))
+    note(13000,-e.a[1]+unit*4,'№ '+(i+1)+'   Ø'+e.diameter+'   Z '+e.level,'start');
+  }
+ }
+ if(first)svg('circle',{cx:first[0],cy:-first[1],r:unit*5,fill:'#ec5323'});
+}
+function local(e){
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse());
+ return [p.x,-p.y];
+}
+let down;
+plan.onpointerdown=e=>{
+ down={p:local(e),i:e.target.dataset.id,x:e.clientX,y:e.clientY,box:[...box]};
+ plan.setPointerCapture(e.pointerId);
+};
+plan.onpointermove=e=>{
+ if(!down)return;
+ const dx=e.clientX-down.x,dy=e.clientY-down.y;
+ if(Math.hypot(dx,dy)>4)down.drag=true;
+ if(down.drag){
+  const k=plan.getScreenCTM().a;
+  box[0]=down.box[0]-dx/k;box[1]=down.box[1]-dy/k;plan.setAttribute('viewBox',box.join(' '));
+ }
+};
+plan.onpointercancel=()=>down=null;
+plan.onpointerup=()=>{
+ const d=down;down=null;if(!d||d.drag)return;
+ if(mode==='select'){if(d.i!==undefined)select(+d.i);return}
+ if(mode!=='column'&&!first){first=d.p;$('hint').textContent='Теперь укажите вторую точку';paint();return}
+ if(first){
+  const length=Math.hypot(d.p[0]-first[0],d.p[1]-first[1]);if(!length)return;
+  if(mode==='scale'){calibration=length;$('cal').showModal();$('distance').focus();return}
+ }
+ remember();
+ const e={a:first||d.p,b:first?d.p:null,layer:'Вручную · '+names[mode],z:0};
+ parameters(e,mode);doc.elements.push(e);selected=doc.elements.length-1;
+ setMode(mode);activate('props');refresh(true);
+};
+$('cancel').onclick=()=>$('cal').close();
+$('cal').onclose=()=>{setMode('select');paint()};
+$('calForm').onsubmit=e=>{e.preventDefault();changeScale(+$('distance').value/calibration);$('cal').close()};
+$('fit').onclick=()=>{box=[...base];paint()};
+plan.onwheel=e=>{
+ e.preventDefault();const [x,y]=local(e),k=e.deltaY>0?1.18:1/1.18;
+ if(box[2]*k<base[2]/250||box[2]*k>base[2]*4)return;
+ box=[x+(box[0]-x)*k,-y+(box[1]+y)*k,box[2]*k,box[3]*k];paint();
+};
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,1e8);
+camera.up.set(0,0,1);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));$('view').append(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);
+const group=new T.Group(),sun=new T.DirectionalLight(0xfffaf0,2.4);
+sun.position.set(-5,-4,9);scene.add(group,sun,new T.HemisphereLight(0xe4f1ff,0xa0b0c5,1.8));
+const draw=()=>renderer.render(scene,camera);
+controls.addEventListener('change',draw);
+let span=5000;
+function resize(){
+ const w=$('view').clientWidth,h=$('view').clientHeight;
+ if(!w||!h)return;
+ renderer.setSize(w,h,false);camera.left=-span*w/h;camera.right=-camera.left;camera.top=span;camera.bottom=-span;camera.updateProjectionMatrix();draw();
+}
+new ResizeObserver(()=>{resize();if(box)paint()}).observe($('view'));
+function fit(top=false){
+ const bounds=new T.Box3();
+ for(const child of group.children)if(child.isMesh)bounds.expandByObject(child);
+ if(bounds.isEmpty()){draw();return}
+ const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+ const aspect=$('view').clientWidth/Math.max(1,$('view').clientHeight);
+ span=Math.max(size.x/Math.max(.5,aspect),size.y,top?0:size.z,1)*.92;
+ camera.zoom=1;
+ camera.position.copy(center).add((top?new T.Vector3(0,-.00001,1):new T.Vector3(.55,-1,.68)).normalize().multiplyScalar(size.length()*3));
+ controls.target.copy(center);controls.update();resize();
+}
+$('iso').onclick=()=>fit();$('top').onclick=()=>fit(true);
+function renderModel(reset){
+ for(const obj of group.children){obj.geometry.dispose();obj.material.dispose()}
+ group.clear();
+ let count=0,length=0;
+ const scale=doc.scale;
+ const origin=doc.elements.find(e=>e.kind)?.a||[0,0];
+ if(scale)doc.elements.forEach((e,i)=>{
+  if(!e.kind)return;
+  count++;
+  const point=p=>new T.Vector3((p[0]-origin[0])*scale,(p[1]-origin[1])*scale,e.level);
+  const a=point(e.a),b=e.b?point(e.b):a.clone().add(new T.Vector3(0,0,e.height));
+  const axis=b.clone().sub(a),len=axis.length(),mid=a.clone().lerp(b,.5);
+  if(report?.accepted.has(i+1))mid.add(new T.Vector3(...report.byId.get(i+1).shift));
+  const ink=i===selected?'#42ceff':color(i);
+  const add=geometry=>{
+   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:ink,roughness:.65,metalness:.18}));
+   mesh.userData.index=i;mesh.position.copy(mid);group.add(mesh);return mesh;
+  };
+  if(e.kind==='pipe'){
+   length+=len;
+   add(new T.CylinderGeometry(e.diameter/2,e.diameter/2,len,36)).quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
+  }else{
+   const angle=e.b?Math.atan2(axis.y,axis.x):0;
+   for(const [w,h,dy] of [[e.width,10,(e.depth-10)/2],[e.width,10,-(e.depth-10)/2],[10,e.depth-20,0]]){
+    const mesh=add(e.b?new T.BoxGeometry(len,w,h):new T.BoxGeometry(w,h,len));
+    mesh.rotation.z=angle;if(e.b)mesh.position.z+=dy;else mesh.position.y+=dy;
+   }
+  }
+ });
+ if(report?.showPoints){
+  const vertices=report.points.map(([x,y,z])=>new T.Vector3(x*1000-origin[0]*scale,y*1000-origin[1]*scale,z*1000));
+  const geometry=new T.BufferGeometry().setFromPoints(vertices);
+  const cloud=new T.Points(geometry,new T.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,transparent:true,opacity:.65}));
+  cloud.raycast=()=>{};group.add(cloud);
+ }
+ document.querySelector('.overlay strong').textContent=report?.accepted.size?'3D · С поправками':'3D · Проект';
+ $('counts').textContent=scale?count+' эл. · трубы '+(length/1000).toFixed(2)+' м':'Укажите масштаб';
+ $('export').disabled=!count;
+ if(reset)fit();else draw();
+}
+let start;
+renderer.domElement.addEventListener('pointerdown',e=>start=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+ if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>4)return;
+ const rect=renderer.domElement.getBoundingClientRect(),ray=new T.Raycaster();
+ ray.setFromCamera({x:2*(e.clientX-rect.x)/rect.width-1,y:1-2*(e.clientY-rect.y)/rect.height},camera);
+ const hit=ray.intersectObjects(group.children)[0];if(hit)select(hit.object.userData.index);
+});
+function refresh(reset=false){
+ updateSources();
+ $('undo').disabled=!history.length;
+ inspect();paint();renderModel(reset);showReport();
+}
+$('export').onclick=()=>run(async()=>{
+ status('Проверка IFC4 и формирование ведомости…');
+ const data=payload();
+ if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
+ const archive=await request('/export',JSON.stringify(data));
+ save(archive,'Track2-Design.zip');status(report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, ведомость CSV и геометрия JSON');
+});
+async function compare(file){
+ const data=payload();
+ if(file.size>15000000)throw Error('Для сверки выберите XYZ до 15 МБ.');
+ status('Сверка поперечных сечений…');
+ data.xyz=await file.text();
+ const {rows,points}=await request('/compare',JSON.stringify(data));
+ report={rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
+ selected=-1;refresh();status('Сверка завершена · выберите строку для подсветки трубы');
+}
+$('example').onclick=()=>run(async()=>compare(await (await fetch('/rack.xyz')).blob()));
+$('scan').onclick=()=>$('cloud').click();
+$('cloud').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run(()=>compare(f))};
+$('tolerance').onchange=()=>{
+ if(!Number.isFinite($('tolerance').valueAsNumber)||$('tolerance').valueAsNumber<0){$('tolerance').value=20;status('Установлен учебный допуск 20 мм',true)}
+ if(report)refresh();
+};
+function showReport(){
+ const container=$('report');container.replaceChildren();
+ if(!report)return;
+ const tol=+$('tolerance').value;
+ const intro=document.createElement('p');
+ intro.textContent=report.name+' · поперечное смещение оси. Зелёный — в допуске, красный — превышение, серый — нет оценки. Выбранная труба выделена голубым.';
+ const toggle=document.createElement('button');
+ toggle.textContent=report.showPoints?'Скрыть облако':'Показать облако';
+ toggle.onclick=()=>{report.showPoints=!report.showPoints;refresh()};
+ container.append(toggle,intro);
+ const csv=[['Труба','ΔX, мм','ΔY, мм','ΔZ, мм','Смещение, мм','Допуск, мм','Точки','Медиана невязки, мм','Результат','Поправка принята']];
+ for(const r of report.rows){
+  const button=document.createElement('button'),small=document.createElement('small');
+  const label=!r.valid?'Недостаточно данных':r.mm>tol?'Превышение':'В допуске';
+  button.className='result '+(!r.valid?'':r.mm>tol?'bad':'good');
+  button.textContent='№ '+r.id+' · '+label+(r.valid?' · '+r.mm.toFixed(1)+' мм':'');
+  if(r.valid){
+   small.textContent='ΔZ '+r.shift[2].toFixed(1)+' мм · точек '+r.count+' · невязка '+r.residual.toFixed(1)+' мм';
+   button.append(small);
+  }
+  button.onclick=()=>select(r.id-1);
+  container.append(button);
+  if(r.valid){
+   const label=document.createElement('label'),tick=document.createElement('input');
+   tick.type='checkbox';tick.checked=report.accepted.has(r.id);
+   tick.onchange=()=>{
+    if(tick.checked)report.accepted.add(r.id);else report.accepted.delete(r.id);
+    refresh();status('Поправок принято · '+report.accepted.size+' · экспорт сохранит исходный проект');
+   };
+   label.textContent='Принять смещение № '+r.id;label.append(tick);container.append(label);
+  }
+  csv.push([r.id,...(r.valid?r.shift.map(x=>x.toFixed(2)):['','','']),r.mm?.toFixed(2)??'',tol,r.count,r.residual?.toFixed(2)??'',label,report.accepted.has(r.id)?'Да':'Нет']);
+ }
+ const saveReport=document.createElement('button');saveReport.textContent='Акт сверки · CSV ↓';
+ saveReport.onclick=()=>save(new Blob(['\ufeff'+csv.map(row=>row.join(';')).join('\r\n')],{type:'text/csv'}),'Track2-Check.csv');
+ container.append(saveReport);
+}
+run(()=>load());

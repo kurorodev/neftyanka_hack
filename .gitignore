@@ -64,3 +64,4 @@ ScanBIM-remote.ipynb
 /build/
 
 !macos/versions.json
+!track2_ui/index.html

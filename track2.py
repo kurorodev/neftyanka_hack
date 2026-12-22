@@ -1,0 +1,349 @@
+"""Drawing-first model builder. Input XY in drawing units, dimensions in mm, IFC in m."""
+import argparse
+import base64
+from collections import Counter
+import csv
+import copy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import math
+from pathlib import Path
+import re
+import tempfile
+from threading import Lock
+from urllib.parse import urlsplit, parse_qs
+from zipfile import ZipFile, ZIP_DEFLATED
+
+import numpy as np
+
+UI = Path(__file__).resolve().with_name("track2_ui")
+LOCK = Lock()
+LIMIT = 16 * 1024**2
+CLASSES = {"column": "Колонна", "beam": "Балка", "pipe": "Труба"}
+
+
+def demo():
+    import ezdxf
+    doc = ezdxf.new("R2010", units=4)
+    m = doc.modelspace()
+    for layer, color in [("COLUMN", 5), ("BEAM", 7), ("PIPE_219", 3), ("PIPE_325", 1), ("GRID", 8)]:
+        doc.layers.add(layer, color=color)
+
+    def line(layer, a, b):
+        m.add_line(a, b, dxfattribs={"layer": layer})
+
+    for x in range(0, 12001, 4000):
+        line("GRID", (x, -650), (x, 4650))
+        for y in (0, 4000):
+            m.add_point((x, y), dxfattribs={"layer": "COLUMN"})
+            if x:
+                line("BEAM", (x-4000, y), (x, y))
+        line("BEAM", (x, 0), (x, 4000))
+    for y in (0, 4000):
+        line("GRID", (-850, y), (12850, y))
+    for y in (1000, 2000, 3000):
+        line("PIPE_325" if y == 2000 else "PIPE_219", (-700, y), (12700, y))
+    buf = io.StringIO()
+    doc.write(buf)
+    return buf.getvalue().encode()
+
+
+def drawing(data):
+    import ezdxf
+    from ezdxf import units
+    from ezdxf.disassemble import recursive_decompose
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "plan.dxf"
+        path.write_bytes(data)
+        try:
+            doc = ezdxf.readfile(path)
+        except Exception as exc:
+            raise ValueError("Не удалось прочитать DXF. Проверьте формат файла.") from exc
+    scale = units.conversion_factor(doc.units, 4) if doc.units in (1, 2, 4, 5, 6) else None
+    elements, skipped = [], Counter()
+
+    def add(layer, start, end=None, radius=0):
+        if len(elements) >= 5000:
+            raise ValueError("Больше 5000 элементов. Выделите в DXF отдельный участок.")
+        if end is not None and (abs(start.z-end.z) > 1e-6 or math.hypot(start.x-end.x, start.y-end.y)<1e-10):
+            skipped["наклонные / нулевые"] += 1
+            return
+        kind = ""
+        if end is None:
+            if re.search("COLUMN|КОЛОНН", layer, re.I):
+                kind = "column"
+        elif re.search("PIPE|ТРУБ", layer, re.I):
+            kind = "pipe"
+        elif re.search("BEAM|БАЛК", layer, re.I):
+            kind = "beam"
+        diameter = re.fullmatch(r"PIPE_(\d{2,4})", layer, re.I)
+        elements.append(dict(layer=layer, a=list(start)[:2], b=list(end)[:2] if end is not None else None,
+                             z=start.z, kind=kind, r=radius, diameter=int(diameter[1]) if diameter else None))
+
+    for entity in recursive_decompose(doc.modelspace()):
+        layer, name = entity.dxf.layer, entity.dxftype()
+        if name == "LINE":
+            add(layer, entity.dxf.start, entity.dxf.end)
+        elif name == "LWPOLYLINE":
+            for edge in entity.virtual_entities():
+                if edge.dxftype() == "LINE":
+                    add(layer, edge.dxf.start, edge.dxf.end)
+                else:
+                    skipped["ARC"] += 1
+        elif name == "POINT":
+            add(layer, entity.dxf.location)
+        elif name == "CIRCLE" and abs(entity.dxf.extrusion.z) > .999999:
+            add(layer, entity.ocs().to_wcs(entity.dxf.center), radius=entity.dxf.radius)
+        else:
+            skipped[name] += 1
+    if not elements:
+        raise ValueError("Нет поддерживаемых примитивов в пространстве модели DXF.")
+    return dict(elements=elements, scale=scale, skipped=skipped)
+
+
+def pdf_page(data, index):
+    import pypdfium2 as pdf
+    try:
+        with pdf.PdfDocument(data) as document:
+            if not 0 <= index < len(document):
+                raise ValueError
+            page = document[index]
+            bitmap = page.render(scale=2400/max(page.get_size()))
+            image = bitmap.to_pil()
+            buf = io.BytesIO()
+            image.save(buf, format="PNG")
+            return dict(image=base64.b64encode(buf.getvalue()).decode(), width=image.width,
+                        height=image.height, pages=len(document), scale=None, elements=[], skipped={})
+    except Exception as exc:
+        raise ValueError("Не удалось открыть PDF или выбранный лист.") from exc
+
+
+def number(value, lower=-1e10, upper=1e10):
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not lower <= value <= upper:
+        raise ValueError("Проверьте размеры и отметки.")
+    return float(value)
+
+
+def model(plan):
+    scale = number(plan["scale"], 1e-8, 1e7)
+    if not 1 <= len(plan["elements"]) <= 5000:
+        raise ValueError("Нужно от 1 до 5000 элементов.")
+    objects = []
+    for i, e in enumerate(plan["elements"], 1):
+        kind = e["kind"]
+        if not kind:
+            continue
+        if kind not in CLASSES:
+            raise ValueError("Неизвестный тип элемента.")
+        def xy(key):
+            x, y = e[key]
+            return [number(x)*scale, number(y)*scale]
+        level = number(e["level"], -1e7, 1e7)
+        start = np.array([*xy("a"), level])/1000
+        if kind == "column":
+            end = start + [0, 0, number(e["height"], 1, 1e6)/1000]
+            x = np.array([1., 0, 0])
+        else:
+            end = np.array([*xy("b"), level])/1000
+        length = float(np.linalg.norm(end-start))
+        if not .001 <= length <= 2000:
+            raise ValueError(f"Элемент {i} — проверьте масштаб и длину.")
+        axis = (end-start)/length
+        o = dict(id=i, type=kind, method="drawing", layer=str(e["layer"])[:120],
+                 source=str(e["source"])[:240], center=((start+end)/2).tolist(),
+                 axis=axis.tolist(), length=length)
+        if kind == "pipe":
+            o["radius"] = number(e["diameter"], 2, 10000)/2000
+        else:
+            if kind == "beam":
+                x = np.cross([0, 0, 1], axis)
+            o.update(profile="I", size=[number(e["width"], 30, 5000)/1000,
+                                        number(e["depth"], 30, 5000)/1000-.01, length],
+                     basis=np.column_stack([x, np.cross(axis, x), axis]).tolist())
+        objects.append(o)
+    if not objects:
+        raise ValueError("Назначьте тип хотя бы одному элементу плана.")
+    return dict(name="Track2-Design", units="m", origin=[0, 0, 0], objects=objects)
+
+
+def adjust(scene, changes):
+    result = copy.deepcopy(scene)
+    result["name"] = "Track2-PipeReview"
+    index = {str(o["id"]): o for o in result["objects"]}
+    for key, shift in changes.items():
+        o = index[key]
+        offset = np.array([number(x, -150, 150) for x in shift])
+        if (o["type"] != "pipe" or offset.shape != (3,) or np.linalg.norm(offset) > 150
+                or abs(offset @ o["axis"]) > .001):
+            raise ValueError("Недопустимая поправка положения трубы.")
+        o["center"] = (np.array(o["center"])+offset/1000).tolist()
+        o["shiftMM"] = offset.tolist()
+        o["source"] += " / reviewed XYZ shift, mm: " + str(offset.round(3).tolist())
+    return result
+
+
+def bundle(plan):
+    from ifc_export import export
+    scene = model(plan)
+    csvbuf = io.StringIO()
+    writer = csv.writer(csvbuf, delimiter=";")
+    writer.writerow(["ID", "Тип", "Слой", "Длина, м", "Отметка, мм", "Диаметр, мм", "Ширина, мм", "Высота профиля, мм", "Источник"])
+    for o in scene["objects"]:
+        e = plan["elements"][o["id"]-1]
+        layer = o["layer"]
+        if layer.lstrip().startswith(("=", "+", "-", "@")):
+            layer = "'" + layer
+        writer.writerow([o["id"], CLASSES[o["type"]], layer, round(o["length"], 5), e["level"],
+                         e["diameter"] if o["type"] == "pipe" else "",
+                         *([e["width"], e["depth"]] if o["type"] != "pipe" else ["", ""]), "'" + o["source"]])
+    output = io.BytesIO()
+    with tempfile.TemporaryDirectory() as tmp, ZipFile(output, "w", ZIP_DEFLATED) as z:
+        target = Path(tmp) / "design.ifc"
+        export(scene, target)
+        z.write(target, target.name)
+        if plan.get("changes"):
+            reviewed = adjust(scene, plan["changes"])
+            target = Path(tmp) / "reviewed.ifc"
+            export(reviewed, target)
+            z.write(target, target.name)
+            z.writestr("reviewed.json", json.dumps(reviewed, ensure_ascii=False, indent=2))
+        z.writestr("schedule.csv", csvbuf.getvalue().encode("utf-8-sig"))
+        z.writestr("design.json", json.dumps(scene, ensure_ascii=False, indent=2))
+    return output.getvalue()
+
+
+def sample_cloud():
+    """Independent synthetic measurements of the three example runs (metres)."""
+    rng = np.random.default_rng(42)
+    rows = []
+    for y, r, dz in [(1., .1095, .003), (2., .1625, .065), (3., .1095, -.018)]:
+        x, angle = np.meshgrid(np.linspace(-.7, 12.7, 160), np.arange(32)*math.pi/16)
+        pts = np.stack([x, y+r*np.cos(angle), 3.4+dz+r*np.sin(angle)], axis=-1).reshape(-1, 3)
+        rows.extend(pts+rng.normal(0, .001, pts.shape))
+    out = io.StringIO()
+    np.savetxt(out, rows, fmt="%.5f")
+    return out.getvalue().encode()
+
+
+def compare(scene, cloud):
+    """Fixed-radius transverse fit for straight pipes in a shared coordinate frame."""
+    from scipy.optimize import least_squares
+    if cloud.ndim != 2 or cloud.shape[1] != 3 or not np.isfinite(cloud).all() or len(cloud) < 30:
+        raise ValueError("Нужны строки X Y Z в метрах, разделённые пробелами.")
+    if len(cloud) > 400000 or len(cloud)*len(scene["objects"]) > 30000000:
+        raise ValueError("Выделите меньший участок для сверки.")
+    results = []
+    for o in scene["objects"]:
+        if o["type"] != "pipe":
+            continue
+        axis = np.array(o["axis"])
+        side = np.cross([0, 0, 1], axis)
+        delta = cloud-o["center"]
+        along = delta@axis
+        section = np.column_stack([delta@side, delta[:, 2]])
+        r = o["radius"]
+        zone = (abs(along) < o["length"]*.48) & (abs(np.linalg.norm(section, axis=1)-r) < min(.15, r*.8))
+        points = section[zone]
+        row = dict(id=o["id"], count=len(points), valid=False)
+        results.append(row)
+        if len(points) < 40:
+            continue
+        def residual(offset):
+            return np.linalg.norm(points-offset, axis=1)-r
+        fit = least_squares(residual, [0., 0.], loss="soft_l1", f_scale=.004, max_nfev=40)
+        good = abs(fit.fun) < .01
+        if not fit.success or good.sum() < max(40, len(points)*.6):
+            continue
+        u, v = (points[good]-fit.x).T
+        sectors = np.floor((np.arctan2(v, u)+np.pi)*6/np.pi).astype(int) % 12
+        bins = np.floor((along[zone][good]/o["length"]+.5)*10)
+        if len(set(sectors)) < 6 or len(set(bins)) < 6 or np.linalg.norm(fit.x) > min(.15, .8*r):
+            continue
+        shift = (side*fit.x[0]+[0., 0., fit.x[1]])*1000
+        row.update(valid=True, shift=shift.tolist(), mm=float(np.linalg.norm(shift)),
+                   count=int(good.sum()), residual=float(np.median(abs(fit.fun[good]))*1000))
+    if not results:
+        raise ValueError("Сверка доступна для прямых труб. Назначьте на плане оси труб.")
+    return results
+
+
+STATIC = {"/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+          "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, data, mime, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def json(self, data, status=200):
+        self.send(json.dumps(data, ensure_ascii=False, allow_nan=False).encode(), "application/json", status)
+
+    def local(self):
+        return self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if not self.local():
+            self.send_error(403)
+        elif path in STATIC:
+            mime = {"/": "text/html; charset=utf-8", "/style.css": "text/css"}.get(path, "text/javascript")
+            self.send((UI / STATIC[path]).read_bytes(), mime)
+        elif path == "/rack.dxf":
+            self.send(demo(), "application/octet-stream")
+        elif path == "/rack.xyz":
+            self.send(sample_cloud(), "application/octet-stream")
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if (not self.local() or self.headers.get("Origin") != "http://"+self.headers["Host"]
+                or self.headers.get("X-Track") != "2" or self.headers.get("Transfer-Encoding")):
+            self.send_error(403)
+            return
+        try:
+            self.connection.settimeout(45)
+            size = int(self.headers.get("Content-Length", "-1"))
+            if not 0 < size <= LIMIT:
+                raise ValueError("Нужен непустой файл до 16 МиБ.")
+            raw = self.rfile.read(size)
+            url = urlsplit(self.path)
+            with LOCK:
+                if url.path == "/dxf":
+                    self.json(drawing(raw))
+                elif url.path == "/pdf":
+                    self.json(pdf_page(raw, int(parse_qs(url.query).get("page", ["0"])[0])))
+                elif url.path == "/export":
+                    self.send(bundle(json.loads(raw)), "application/zip")
+                elif url.path == "/compare":
+                    plan = json.loads(raw)
+                    cloud = np.loadtxt(io.StringIO(plan["xyz"]), usecols=(0, 1, 2), ndmin=2)
+                    rows = compare(model(plan), cloud)
+                    self.json(dict(rows=rows, points=cloud[::max(1, math.ceil(len(cloud)/25000))].tolist()))
+                else:
+                    self.send_error(404)
+        except (ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
+            self.json({"error": str(exc)[:240]}, 400)
+        except Exception:
+            self.log_error("Track 2 processing failed")
+            self.json({"error": "Ошибка обработки. Проверьте файл, размеры и зависимости."}, 500)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--open", action="store_true")
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(url, flush=True)
+        if args.open:
+            import webbrowser
+            webbrowser.open(url)
+        server.serve_forever()
