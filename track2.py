@@ -148,12 +148,20 @@ def pdf_page(data, index):
             if not 0 <= index < len(document):
                 raise ValueError
             page = document[index]
-            bitmap = page.render(scale=2400/max(page.get_size()))
+            from drawing_pdf import aids
+            zoom = 2400/max(page.get_size())
+            bitmap = page.render(scale=zoom)
+            try:
+                extras = aids(page,zoom)
+            except Exception:
+                # A nonstandard content stream should not prevent manual tracing.
+                extras = dict(partial=True,pdfLabels=[],ratios=[],vectorLines=[])
             image = bitmap.to_pil()
             buf = io.BytesIO()
             image.save(buf, format="PNG")
-            return dict(image=base64.b64encode(buf.getvalue()).decode(), width=image.width,
-                        height=image.height, pages=len(document), scale=None, elements=[], skipped={})
+            return dict(image=base64.b64encode(buf.getvalue()).decode(), width=round(page.get_width()*zoom,6),
+                        height=round(page.get_height()*zoom,6), pages=len(document), scale=None,
+                        elements=[], skipped={}, **extras)
     except Exception as exc:
         raise ValueError("Не удалось открыть PDF или выбранный лист.") from exc
 
@@ -258,7 +266,7 @@ def bundle(plan):
             review = dict(plan["review"], scale=plan["scale"], elements=[])
             for i, e in enumerate(plan["elements"], 1):
                 evidence = {k:e[k] for k in ("kind","layer","provenance","assumed","conflicts",
-                                              "suggestions","projection","edited") if k in e}
+                                              "suggestions","projection","edited","pdfEvidence","vector") if k in e}
                 review["elements"].append(dict(id=i, **evidence))
             z.writestr("review.json", json.dumps(review, ensure_ascii=False, indent=2))
         z.writestr("schedule.csv", csvbuf.getvalue().encode("utf-8-sig"))

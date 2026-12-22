@@ -1,4 +1,4 @@
-import {audit,dimensionChecks,matchElevation} from './review.mjs';
+import {audit,dimensionChecks,matchElevation,pipeEnds} from './review.mjs';
 import * as T from 'three';
 import {OrbitControls} from '/orbit.js';
 
@@ -37,7 +37,8 @@ function updateSources(){
   const assumed=[];e.provenance={};
   const modelKind=e.origins?.kind||(e.drawn?'обводка вручную':e.bulk?'назначено по слою':e.floor!==undefined?'план DXF':'слой DXF');
   e.provenance.kind=modelKind;
-  if(e.drawn)stated.push('Обводка вручную');
+  e.provenance.xy=e.trimmed?'торцы по контуру PDF':e.vector?'вектор PDF':e.drawn?'обводка вручную':'DXF';
+  if(e.drawn)stated.push(e.trimmed?'Торцы по контуру PDF':e.vector?'Линия PDF':'Обводка вручную');
   if(e.bulk)stated.push('Применено по слою');
   if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
   if(e.origins?.kind)stated.push('Тип — '+e.origins.kind);
@@ -119,7 +120,30 @@ async function load(file,page=0,large=true){
   (doc.scale?' · масштаб из единиц файла':' · единицы не определены');
  $('pages').replaceChildren();$('pages').hidden=!(doc.pages>1);
  for(let i=0;i<doc.pages;i++)$('pages').add(new Option('Лист '+(i+1),i,false,i===page));
- $('noteToggle').hidden=!doc.notes?.length;
+ $('noteToggle').hidden=!doc.notes?.length&&!doc.pdfLabels?.length;
+ $('vectorToggle').hidden=!doc.vectorLines?.length;
+ $('vectorMode').checked=false;
+ $('pdfTools').hidden=!pdf;$('pdfTools').replaceChildren();
+ if(pdf){
+  const summary=document.createElement('p');
+  summary.textContent='Линий '+doc.vectorLines.length+' · подписей с размерами '+doc.pdfLabels.length+(doc.partial?' · разбор неполный':'');
+  $('pdfTools').append(summary);
+  for(const ratio of doc.ratios){
+   const b=document.createElement('button');
+   b.textContent='Масштаб 1∶'+ratio;
+   b.onclick=()=>{
+    if(confirm('Масштаб 1∶'+ratio+' найден в тексте. Применить ко всему листу? Проверьте его по известному размеру.'))
+      changeScale(doc.mmPerPoint*ratio,'PDF 1:'+ratio);
+   };
+   $('pdfTools').append(b);
+  }
+  if(doc.pdfLabels.length){
+   const hint=document.createElement('p');
+   hint.textContent='Чтобы перенести размер, выберите элемент и нажмите на выделенную подпись на плане.';
+   $('pdfTools').append(hint);
+  }
+ }
+
  $('notice').textContent=Object.entries(doc.skipped).filter(([k])=>k!=='DIMENSION'||!doc.notes?.some(n=>n.a)).map(([k,n])=>'Пропущено '+k+' × '+n).join(' · ');
  if(pdf)base=[0,0,doc.width,doc.height];
  else{
@@ -143,19 +167,19 @@ $('pages').onchange=e=>{
  if(confirmReset())run(()=>load(sourceFile,index));else e.target.value=doc.page;
 };
 function remember(){
- history.push({elements:structuredClone(doc.elements),scale:doc.scale,selected});
+ history.push({elements:structuredClone(doc.elements),scale:doc.scale,scaleSource:doc.scaleSource,selected});
  if(history.length>20)history.shift();
  report=null;
 }
 $('undo').onclick=()=>{
  if(!history.length)return;
- const old=history.pop();doc.elements=old.elements;doc.scale=old.scale;selected=old.selected;
+ const old=history.pop();doc.elements=old.elements;doc.scale=old.scale;doc.scaleSource=old.scaleSource;selected=old.selected;
  if(doc.floors&&selected>=0)$('floor').value=doc.elements[selected].floor;
  report=null;setMode('select');refresh(true);status('Изменение отменено');
 };
-function changeScale(factor){
+function changeScale(factor,source='вручную'){
  if(!(factor>=1e-8&&factor<=1e7)){status('Недопустимый масштаб',true);$('factor').value=doc.scale;return}
- remember();doc.scale=factor;
+ remember();doc.scale=factor;doc.scaleSource=source;
  for(const e of doc.elements){
   if((e.z||e.dz)&&!e.manual&&!e.origins?.level)e.level=e.z*factor;
   if(e.dz&&!e.edited.includes('rise')&&!e.origins?.rise)e.rise=e.dz*factor;
@@ -268,6 +292,7 @@ function setMode(m){
  first=null;mode=m;
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',m===b.dataset.mode);
  $('hint').textContent=({select:'Выберите элемент · колесо — масштаб · перетаскивание — сдвиг',column:'Укажите центр колонны · Esc — выход',scale:'Укажите два конца отрезка известной длины · Esc — отмена'})[m]||'Укажите начало и конец оси · Esc — выход';
+ if(vectorMode())$('hint').textContent='Щёлкните по оси PDF · проверьте, что это не контур';
  plan.style.cursor=m==='select'?'default':'crosshair';
 }
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{setMode(b.dataset.mode);paint()};
@@ -292,7 +317,7 @@ function paint(){
  if(!doc||!box||!plan.clientWidth)return;
  plan.setAttribute('viewBox',box.join(' '));plan.replaceChildren();
  const unit=1/(plan.getScreenCTM()?.a||1);
- if(doc.image)svg('image',{href:'data:image/png;base64,'+doc.image,x:0,y:0,width:doc.width,height:doc.height});
+ if(doc.image)svg('image',{preserveAspectRatio:'none',href:'data:image/png;base64,'+doc.image,x:0,y:0,width:doc.width,height:doc.height});
  const order=doc.elements.map((e,i)=>i).sort((a,b)=>Number(!!doc.elements[a].kind)-Number(!!doc.elements[b].kind)||Number(!!doc.elements[b].b)-Number(!!doc.elements[a].b));
  if(doc.floors){
   const rank=i=>({deck:0,landing:0,beam:1,tread:2,rail:3,column:5,post:5}[doc.elements[i].kind]??4);
@@ -347,6 +372,12 @@ function paint(){
   const label=svg('text',{x:n.p[0],y:-n.p[1],fill:'#425975','pointer-events':'none','font-size':Math.max(n.h,unit*10)});
   label.textContent=n.text;
  }
+ if($('showNotes').checked&&mode==='select')doc.pdfLabels?.forEach(({a,b,text},i)=>{
+  const marker=svg('rect',{x:Math.min(a[0],b[0])-unit,y:-Math.max(a[1],b[1])-unit,
+   width:Math.abs(b[0]-a[0])+2*unit,height:Math.abs(b[1]-a[1])+2*unit,
+   fill:'#09ac8e','fill-opacity':.2,stroke:'#118d77','stroke-width':unit*.8,'data-pdf':i});
+  const title=document.createElementNS(plan.namespaceURI,'title');title.textContent=text;marker.append(title);
+ });
  if(first)svg('circle',{cx:first[0],cy:-first[1],r:unit*5,fill:'#ec5323'});
 }
 function local(e){
@@ -371,17 +402,49 @@ function anchor(event){
  }
  return nearest;
 }
+function applyPdfLabel(i){
+ const e=doc.elements[selected],label=doc.pdfLabels[i];
+ if(!e?.kind){status('Сначала выберите элемент модели.',true);return}
+ const values=Object.entries(label.values).filter(([k])=>fields(e).includes(k));
+ if(!values.length){status('Для выбранного типа нет подходящих размеров в этой подписи.',true);return}
+ const summary=values.map(([k,v])=>paramNames[k]+' '+e[k]+' → '+v+' мм').join(', ');
+ if(!confirm('Перенести «'+label.text+'» в элемент № '+(selected+1)+'? '+summary))return;
+ remember();
+ e.pdfEvidence??={};
+ for(const [k,v] of values){
+  e[k]=v;e.origins[k]='PDF · лист '+(doc.page+1);e.pdfEvidence[k]=label.text;
+  e.edited=e.edited.filter(key=>key!==k);
+ }
+ refresh(true);status('Размеры перенесены из подписи PDF. Проверьте принадлежность к оси.');
+}
+function vectorMode(){return $('vectorMode').checked&&['beam','pipe'].includes(mode)}
+function nearestLine(event){
+ const [x,y]=local(event);
+ let winner,limit=6/plan.getScreenCTM().a;
+ for(const line of doc.vectorLines){
+  const [[ax,ay],[bx,by]]=line,dx=bx-ax,dy=by-ay;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+  const d=Math.hypot(ax+dx*t-x,ay+dy*t-y);
+  if(d<limit){winner=line;limit=d}
+ }
+ if(winner){
+  const [a,b]=winner;
+  svg('line',{id:'snapMark',x1:a[0],x2:b[0],y1:-a[1],y2:-b[1],stroke:'#00a986','stroke-width':3/plan.getScreenCTM().a,'pointer-events':'none'});
+ }
+ return winner;
+}
+$('vectorMode').onchange=()=>{setMode(mode);paint()};
 let down;
 plan.onpointerleave=()=>$('snapMark')?.remove();
 plan.onpointerdown=e=>{
  if(e.button!==0)return;
  $('snapMark')?.remove();
- down={p:anchor(e),i:e.target.dataset.id,x:e.clientX,y:e.clientY,box:[...box]};
+ down={p:vectorMode()?local(e):anchor(e),vector:vectorMode()?nearestLine(e):null,pdf:e.target.dataset.pdf,i:e.target.dataset.id,x:e.clientX,y:e.clientY,box:[...box]};
  plan.setPointerCapture(e.pointerId);
 };
 plan.onpointermove=e=>{
  $('snapMark')?.remove();
- if(!down){if(mode!=='select')anchor(e);return}
+ if(!down){if(vectorMode())nearestLine(e);else if(mode!=='select')anchor(e);return}
  const dx=e.clientX-down.x,dy=e.clientY-down.y;
  if(Math.hypot(dx,dy)>4)down.drag=true;
  if(down.drag){
@@ -392,7 +455,14 @@ plan.onpointermove=e=>{
 plan.onpointercancel=()=>down=null;
 plan.onpointerup=()=>{
  const d=down;down=null;if(!d||d.drag)return;
- if(mode==='select'){if(d.i!==undefined)select(+d.i);return}
+ if(mode==='select'){if(d.pdf!==undefined)applyPdfLabel(+d.pdf);else if(d.i!==undefined)select(+d.i);return}
+ if(vectorMode()){
+  if(!d.vector){status('Не найдена прямая линия PDF. Приблизьте план или отключите «По линии PDF».',true);return}
+  if(doc.elements.some(e=>e.kind&&e.vector&&JSON.stringify(e.vector)===JSON.stringify(d.vector))){
+   status('Эта линия уже использована.',true);return;
+  }
+  [first,d.p]=d.vector;
+ }
  if(mode!=='column'&&!first){first=d.p;$('hint').textContent='Теперь укажите вторую точку';paint();return}
  if(first){
   const length=Math.hypot(d.p[0]-first[0],d.p[1]-first[1]);if(!length)return;
@@ -401,7 +471,7 @@ plan.onpointerup=()=>{
  if(doc.elements.length>=5000){status('Достигнут лимит в 5000 элементов.',true);return}
  remember();
  const e={a:first||d.p,b:first?d.p:null,layer:'Вручную · '+names[mode],z:0};
- parameters(e,mode);e.drawn=true;
+ parameters(e,mode);e.drawn=true;if(d.vector)e.vector=d.vector;
  if(doc.floors){e.floor=+$('floor').value;e.level=e.floor+(mode==='pipe'?1200:mode==='beam'?-210:0);e.rise=0;e.edited=['level']}
  doc.elements.push(e);selected=doc.elements.length-1;
  setMode(mode);activate('props');refresh(true);
@@ -559,6 +629,22 @@ function describe(values){
 }
 function showSuggestion(e){
  const section=$('suggest');section.replaceChildren();
+ if(e?.vector){
+  const ends=pipeEnds(e,doc.vectorLines,doc.scale);
+  if(ends){
+   const b=document.createElement('button');
+   b.textContent='По торцам контура · '+ends.length.toFixed(1)+' мм';
+   b.onclick=()=>{
+    remember();e.a=ends.a;e.b=ends.b;e.trimmed=true;
+    refresh(true);status('Ось укорочена по двум границам трубы. Проверьте торцы.');
+   };
+   section.append('Осевая линия выступает за контур. ',b);
+  }
+  if(e.trimmed){
+   const b=document.createElement('button');b.textContent='Вернуть полную ось PDF';
+   b.onclick=()=>{remember();[e.a,e.b]=e.vector;e.trimmed=false;refresh(true)};section.append(b);
+  }
+ }
  const values=proposed(e);
  if(e?.conflicts)for(const [k,v] of Object.entries(e.conflicts)){
   const line=document.createElement('div');line.className='bad';
@@ -738,7 +824,7 @@ function refresh(reset=false){
 $('export').onclick=()=>run(async()=>{
  status('Проверка IFC4 и формирование ведомости…');
  const data=payload();
- data.review={input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
+ data.review={scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
   dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
   checks:Object.fromEntries(audit(doc))};
  if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
