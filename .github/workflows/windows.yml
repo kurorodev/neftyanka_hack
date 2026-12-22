@@ -1,0 +1,49 @@
+name: Windows desktop
+on:
+  push:
+    branches: [feature/windows-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Build x64 workstation
+        run: python windows/build.py
+      - name: Build offline installer
+        run: ./windows/setup.ps1
+      - name: Install in a clean directory
+        run: |
+          $dest = "$env:RUNNER_TEMP\Os BIM"
+          $setup = Start-Process "build\windows\OsBIM-Setup-x64.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dest""" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+          "INSTALL_DIR=$dest" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Import LAZ and validate IFC and ZIP from installed app
+        run: python windows/smoke.py "$env:INSTALL_DIR"
+      - name: Open the installed window and verify WebGL and import controls
+        timeout-minutes: 4
+        run: |
+          $app = Start-Process "$env:INSTALL_DIR\OsBIM.exe" -ArgumentList "--smoke-test" -PassThru
+          if (!$app.WaitForExit(150000)) { $app.Kill(); throw "Window timed out" }
+          if ($app.ExitCode -ne 0) {
+            Get-Content "$env:LOCALAPPDATA\OsBIM\desktop.log" -Tail 40
+            throw "Window failed with exit code $($app.ExitCode)"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OsBIM-Windows-x64
+          path: build/windows/OsBIM-Setup-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

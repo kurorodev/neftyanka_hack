@@ -1,0 +1,50 @@
+"""Start the shipped server, import the sample through HTTP, and inspect its exports."""
+import base64
+from http.client import HTTPConnection
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+from zipfile import ZipFile
+
+
+def check(root):
+    python = root / "runtime/python.exe" if sys.platform == "win32" else sys.executable
+    server = subprocess.Popen([python, "-B", "-X", "utf8", "app/server.py"],
+                              cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        port = int(server.stdout.readline())
+        connection = HTTPConnection("127.0.0.1", port, timeout=300)
+        connection.request("GET", "/?import=1")
+        response = connection.getresponse()
+        assert response.status == 200 and b'"workshop":true' in response.read()
+        connection.request("POST", "/import?format=laz&units=m", (root / "app/Sample-workshop.laz").read_bytes(),
+                           {"X-ScanBIM": "local", "Origin": f"http://127.0.0.1:{port}"})
+        response = connection.getresponse()
+        assert response.status == 200, response.status
+        last = None
+        for line in response:
+            last = json.loads(line)
+            print(last["stage"], flush=True)
+        assert last and last["stage"] == "done", (last or {}).get("message")
+        assert last["scene"]["objects"] and last["ifc"]
+        with ZipFile(io.BytesIO(base64.b64decode(last["archive"]))) as archive:
+            assert archive.testzip() is None
+            assert set(archive.namelist()) == {"result." + ext for ext in ("json", "csv", "html", "ifc", "ply")}
+            assert b"ISO-10303-21;" in archive.read("result.ifc")
+            print("IFC OK,", len(last["scene"]["objects"]), "objects")
+        connection.close()
+    finally:
+        server.stdin.close()
+        try:
+            code = server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+            raise
+    assert code == 0
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]).resolve())

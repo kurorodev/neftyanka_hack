@@ -217,7 +217,8 @@ def run(args, emit=None):
     if emit:
         emit("export", hasIfc=has_ifc)
     if has_ifc:
-        subprocess.run([args.ifc_python, ROOT/"ifc_export.py", dest(".json"), dest(".ifc")], check=True)
+        subprocess.run([args.ifc_python, "-X", "utf8", ROOT/"ifc_export.py", dest(".json"), dest(".ifc")],
+                       check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     mark("Ведомость, IFC и проверка" if has_ifc else "Ведомость")
     config = write_html(dest(".html"), data, points, dest(".ifc") if has_ifc else None,
                         labels=labels, previews=previews, patches=patches)
