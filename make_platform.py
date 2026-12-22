@@ -116,7 +116,8 @@ def make():
             for y in Y[1:]:
                 beam((10800,y),(16800,y),z)
             for x in X[2:]:
-                beam((x,3000),(x,9000),z)
+                # The main span already runs along X=10800 from Y=0 to 6000.
+                beam((x,6000 if x == 10800 else 3000),(x,9000),z)
             for y in (3000,6000):
                 plate(10800,y,16800,y+3000,z)
             for a,b in [((10800,3000),(16800,3000)),((16800,3000),(16800,9000)),
@@ -140,13 +141,13 @@ def make():
                     a,b=(x0,y+side*530),(x1,y+side*530)
                     part('stringer',a,b,h-80,80,150,1600)
                     guard(a,b,h,1600)
-        for y,diam,h in [(4350,325,1450),(5100,219,1200)]:
+        for y,diam,h in [(4350,325,1450),(5100,219,1350)]:
             part('pipe',(-650,y),(10500,y),z+h,diam,diam)
             for x in (900,4800,9400):
                 part('saddle',(x,y),None,z,120,120,h-diam//2)
             note(300,y+240,f'D{diam}  +{(z+h)/1000:.3f}')
         if z!=3200:
-            for x,diam,h in [(12700,426,1610),(14400,219,1170),(15400,159,930)]:
+            for x,diam,h in [(12700,426,1610),(14400,219,1320),(15400,159,930)]:
                 part('pipe',(x,3450),(x,9600),z+h,diam,diam)
                 for y in (3900,6200,8550):
                     part('saddle',(x,y),None,z,130,130,h-diam//2)

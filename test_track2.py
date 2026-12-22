@@ -66,3 +66,57 @@ class DrawingTests(unittest.TestCase):
     def test_reject_longitudinal_change(self):
         with self.assertRaises(ValueError):
             track2.adjust(track2.model(plan()), {"26": [100, 0, 0]})
+
+
+class DrawingImportTests(unittest.TestCase):
+    @staticmethod
+    def parse(doc):
+        stream = io.StringIO()
+        doc.write(stream)
+        return track2.drawing(stream.getvalue().encode())
+
+    def test_nested_insert(self):
+        import ezdxf
+        doc = ezdxf.new(units=6)
+        inner = doc.blocks.new('inside')
+        inner.add_line((0, 0, 0), (4, 0, 3))
+        outer = doc.blocks.new('PLAN_0')
+        outer.add_blockref('inside', (1, 0))
+        doc.modelspace().add_blockref('PLAN_0', (0, 2), dxfattribs={'rotation': 90, 'layer': 'ТРУБА_219'})
+        data = self.parse(doc)
+        self.assertEqual(data['scale'], 1000)
+        e, = data['elements']
+        self.assertEqual(e['kind'], 'pipe')
+        self.assertEqual(e['diameter'], 219)
+        np.testing.assert_allclose(e['a'], [0, 3], atol=1e-8)
+        np.testing.assert_allclose(e['b'], [0, 7], atol=1e-8)
+        self.assertEqual(e['dz'], 3)
+
+    def test_polyline_dimension_and_duplicate(self):
+        import ezdxf
+        doc = ezdxf.new(setup=True, units=4)
+        m = doc.modelspace()
+        attrs = {'layer': 'BEAM'}
+        m.add_polyline3d([(0, 0, 0), (0, 4000, 3000), (4000, 4000, 3000)], dxfattribs=attrs)
+        m.add_line((0, 4000, 3000), (0, 0, 0), dxfattribs=attrs)
+        m.add_linear_dim(base=(0, 100), p1=(0, 0), p2=(4000, 0), dxfattribs=attrs).render()
+        data = self.parse(doc)
+        self.assertEqual(len(data['elements']), 2)
+        self.assertEqual(data['skipped'], {'точные дубли': 1, 'DIMENSION': 1})
+
+    def test_slope_export(self):
+        import csv
+        data = plan()
+        e = next(e for e in data['elements'] if e['kind'] == 'beam')
+        e.update(a=[0, 0], b=[0, 4000], level=3000, rise=-3000)
+        data['elements'] = [e]
+        with ZipFile(io.BytesIO(track2.bundle(data))) as archive:
+            o, = json.loads(archive.read('design.json'))['objects']
+            self.assertAlmostEqual(o['length'], 5)
+            np.testing.assert_allclose(o['axis'], [0, .8, -.6])
+            np.testing.assert_allclose(np.array(o['basis']).T @ o['basis'], np.eye(3), atol=1e-8)
+            _, row = csv.reader(io.StringIO(archive.read('schedule.csv').decode('utf-8-sig')), delimiter=';')
+            self.assertEqual(list(map(float, row[-6:])), [0, 0, 3000, 0, 4000, 0])
+        e['b'] = e['a']
+        with self.assertRaisesRegex(ValueError, 'совпадают'):
+            track2.model(data)
