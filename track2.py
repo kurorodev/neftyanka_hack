@@ -17,6 +17,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import numpy as np
 
+from drawing_notes import annotate, note
 from platform_dxf import ROLES as CLASSES, read_plans
 
 UI = Path(__file__).resolve().with_name("track2_ui")
@@ -66,6 +67,7 @@ def drawing(data):
     scale = units.conversion_factor(doc.units, 4) if doc.units in (1, 2, 4, 5, 6) else None
     elements, skipped = [], Counter()
 
+    notes = []
     seen = set()
 
     def add(layer, start, end=None, radius=0):
@@ -105,11 +107,19 @@ def drawing(data):
                 raise ValueError("Циклический, отсутствующий или слишком глубоко вложенный блок DXF.")
             refs = entity.multi_insert() if entity.mcount > 1 else (entity,)
             for ref in refs:
+                for attr in ref.attribs:
+                    yield attr, layer
                 yield from primitives(ref.virtual_entities(), layer, stack+(block,))
 
     for entity, layer in primitives(doc.modelspace()):
         name = entity.dxftype()
-        if name == "LINE":
+        if name in ("TEXT","ATTRIB","MTEXT","DIMENSION"):
+            record = note(entity)
+            if record and len(notes) < 5000:
+                notes.append(record)
+            if not record or name == "DIMENSION":
+                skipped[name] += 1
+        elif name == "LINE":
             add(layer, entity.dxf.start, entity.dxf.end)
         elif name == "LWPOLYLINE" or (name == "POLYLINE" and (entity.is_2d_polyline or entity.is_3d_polyline)):
             for edge in entity.virtual_entities():
@@ -125,7 +135,10 @@ def drawing(data):
             skipped[name] += 1
     if not elements:
         raise ValueError("Нет поддерживаемых примитивов в пространстве модели DXF.")
-    return dict(elements=elements, scale=scale, skipped=skipped)
+    if len(notes)*len(elements) > 4000000:
+        raise ValueError("Слишком много подписей для сопоставления. Выделите участок плана.")
+    return dict(elements=elements, scale=scale, skipped=skipped, notes=notes,
+                unresolved=annotate(elements, notes, scale))
 
 
 def pdf_page(data, index):
@@ -321,7 +334,7 @@ def compare(scene, cloud):
     return results
 
 
-STATIC = {"/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+STATIC = {"/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 

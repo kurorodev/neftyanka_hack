@@ -1,10 +1,11 @@
+import {audit,dimensionChecks} from './review.mjs';
 import * as T from 'three';
 import {OrbitControls} from '/orbit.js';
 
 const $=id=>document.getElementById(id);
 const names={pipe:'Труба',beam:'Балка',column:'Колонна'};
 const colors={deck:'#92a8be',landing:'#adbbc9',base:'#748492',post:'#e59b29',rail:'#efa626',brace:'#7495ab',saddle:'#7490a4',stringer:'#497594',tread:'#b6c8d6',column:'#a2b9cb',beam:'#669ae3',pipe:'#e6ab55'};
-let platform=false;
+let platform=false,focusDim=null;
 let doc, sourceFile, selected=-1, mode='select', first, base, box, calibration, report, history=[], busy=false;
 const status=(text,error=false)=>{ $('status').textContent=text; $('status').classList.toggle('error',error) };
 async function request(path,data){
@@ -29,22 +30,26 @@ function payload(){
  if(!doc?.scale)throw Error('Сначала задайте масштаб.');
  return {scale:doc.scale,elements:doc.elements};
 }
+const paramNames={kind:'Тип',rise:'Перепад',level:'Z',height:'Высота',depth:'Профиль',width:'Ширина',diameter:'Ø'};
 function updateSources(){
  for(const e of doc.elements){
-  if(e.drawn){e.source='Ось вручную · проверьте размеры по шаблону';continue}
-  if(e.floor!==undefined&&doc.floors){
-   e.source='DXF · план '+levelLabel(e.floor)+(e.edited.length?' · исправлено вручную':' · размеры из слоя');
-   continue;
-  }
-  if(e.bulk){e.source='Параметры назначены по слою';continue}
   const stated=[];
-  if((e.z||e.dz)&&doc.scale&&!e.manual)stated.push('Z из DXF');
-  if(e.kind==='pipe'&&e.fromLayer&&!e.edited.includes('diameter'))stated.push('Ø из слоя DXF');
-  const labels={rise:'перепад',level:'Z',height:'высота',depth:'профиль',width:'ширина',diameter:'Ø'};
-  if(e.edited.length)stated.push('вручную — '+e.edited.map(k=>labels[k]).join(', '));
-  const assumed=fields(e).filter(k=>!e.edited.includes(k)&&k!=='rise'
-   &&!(k==='level'&&stated.includes('Z из DXF'))&&!(k==='diameter'&&stated.includes('Ø из слоя DXF')));
-  if(assumed.length)stated.push('по шаблону — '+assumed.map(k=>labels[k]).join(', '));
+  const assumed=[];
+  if(e.drawn)stated.push('Обводка вручную');
+  if(e.bulk)stated.push('Применено по слою');
+  if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
+  if(e.origins?.kind)stated.push('Тип — '+e.origins.kind);
+  for(const key of fields(e)){
+   const label=paramNames[key];
+   if(e.edited.includes(key))stated.push(label+' вручную');
+   else if(e.origins?.[key])stated.push(label+' — '+e.origins[key]);
+   else if(e.floor!==undefined&&!e.drawn)continue;
+   else if(key==='level'&&(e.z||e.dz)&&doc.scale&&!e.manual)stated.push('Z из DXF');
+   else if(key==='diameter'&&e.fromLayer)stated.push('Ø из слоя DXF');
+   else if(key!=='rise')assumed.push(label);
+  }
+  e.assumed=assumed;
+  if(assumed.length)stated.push('По шаблону — '+assumed.join(', '));
   e.source=stated.join(' · ');
  }
 }
@@ -55,7 +60,7 @@ function activate(tab){
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>activate(b.dataset.tab);
 function parameters(e,kind){
- e.kind=kind;delete e.removed;
+ e.kind=kind;delete e.removed;e.origins={};
  e.rise=(e.dz||0)*(doc.scale||1);
  e.level=(e.z||e.dz) && doc.scale ? e.z*doc.scale : {column:0,beam:3000,pipe:3400}[kind]??0;
  e.height=3150;e.depth=300;e.width=200;
@@ -83,7 +88,7 @@ async function load(file,page=0,large=true){
  const pdf=file?.name.toLowerCase().endsWith('.pdf');
  if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
  const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
- doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
+ focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
  $('exampleLink').href=platform?'/KU02.xyz':'/rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
@@ -106,7 +111,8 @@ async function load(file,page=0,large=true){
   (doc.scale?' · масштаб из единиц файла':' · единицы не определены');
  $('pages').replaceChildren();$('pages').hidden=!(doc.pages>1);
  for(let i=0;i<doc.pages;i++)$('pages').add(new Option('Лист '+(i+1),i,false,i===page));
- $('notice').textContent=Object.entries(doc.skipped).map(([k,n])=>'Пропущено '+k+' × '+n).join(' · ');
+ $('noteToggle').hidden=!doc.notes?.length;
+ $('notice').textContent=Object.entries(doc.skipped).filter(([k])=>k!=='DIMENSION'||!doc.notes?.some(n=>n.a)).map(([k,n])=>'Пропущено '+k+' × '+n).join(' · ');
  if(pdf)base=[0,0,doc.width,doc.height];
  else{
   const pts=doc.elements.flatMap(e=>e.b?[e.a,e.b]:[e.a]);
@@ -143,8 +149,8 @@ function changeScale(factor){
  if(!(factor>=1e-8&&factor<=1e7)){status('Недопустимый масштаб',true);$('factor').value=doc.scale;return}
  remember();doc.scale=factor;
  for(const e of doc.elements){
-  if((e.z||e.dz)&&!e.manual)e.level=e.z*factor;
-  if(e.dz&&!e.edited.includes('rise'))e.rise=e.dz*factor;
+  if((e.z||e.dz)&&!e.manual&&!e.origins?.level)e.level=e.z*factor;
+  if(e.dz&&!e.edited.includes('rise')&&!e.origins?.rise)e.rise=e.dz*factor;
  }
  setMode('select');refresh(true);status('Масштаб обновлён. Проверьте отметки.');
 }
@@ -165,6 +171,7 @@ function inspect(){
   const length=Math.hypot((e.b[0]-e.a[0])*doc.scale,(e.b[1]-e.a[1])*doc.scale,e.rise||0);
   $('source').textContent+=' · длина '+length.toFixed(1)+' мм';
  }
+ showSuggestion(e);
  $('coords').replaceChildren();
  if(e?.kind&&doc.scale){
   for(const [label,p,z] of [['Начало',e.a,e.level],['Конец',e.b||e.a,e.level+(e.b?e.rise:e.height)]]){
@@ -190,7 +197,7 @@ function inspect(){
    if(!Number.isFinite(value)||value<({rise:-1e6,width:30,depth:30,height:1,diameter:2}[key]??-1e7)||value>({rise:1e6,width:5000,depth:5000,height:1e6,diameter:10000}[key]??1e7)){
     status('Недопустимый размер или отметка',true);input.value=e[key];return
    }
-   remember();e[key]=value;if(key==='level')e.manual=true;
+   remember();e[key]=value;if(e.origins)delete e.origins[key];if(key==='level')e.manual=true;
    if(!e.edited.includes(key))e.edited.push(key);
    refresh();status('Размер обновлён');
   };
@@ -235,6 +242,7 @@ $('layer').onclick=()=>{
    if(['level','rise'].includes(key)&&!e.edited.includes(key))continue;
    if(key==='level')v.manual=true;
    v[key]=e[key];
+   if(v!==e){v.origins??={};v.origins[key]='слой по № '+(selected+1)}
   }
  }
  refresh(true);
@@ -317,6 +325,17 @@ function paint(){
     note(13000,-e.a[1]+unit*4,'№ '+(i+1)+'   Ø'+e.diameter+'   Z '+e.level,'start');
   }
  }
+ if($('showNotes').checked)for(const n of doc.notes||[]){
+  if(!n.p){
+   if(n===focusDim){
+    svg('line',{x1:n.a[0],y1:-n.a[1],x2:n.b[0],y2:-n.b[1],stroke:'#b83812','stroke-width':unit*3,'pointer-events':'none'});
+    for(const p of [n.a,n.b])svg('circle',{cx:p[0],cy:-p[1],r:unit*6,stroke:'#b83812',fill:'white','stroke-width':unit*2,'pointer-events':'none'});
+   }
+   continue;
+  }
+  const label=svg('text',{x:n.p[0],y:-n.p[1],fill:'#425975','pointer-events':'none','font-size':Math.max(n.h,unit*10)});
+  label.textContent=n.text;
+ }
  if(first)svg('circle',{cx:first[0],cy:-first[1],r:unit*5,fill:'#ec5323'});
 }
 function local(e){
@@ -379,7 +398,7 @@ plan.onpointerup=()=>{
 $('cancel').onclick=()=>$('cal').close();
 $('cal').onclose=()=>{setMode('select');paint()};
 $('calForm').onsubmit=e=>{e.preventDefault();changeScale(+$('distance').value/calibration);$('cal').close()};
-$('fit').onclick=()=>{box=[...base];paint()};
+$('fit').onclick=()=>{focusDim=null;box=[...base];paint()};
 plan.onwheel=e=>{
  e.preventDefault();const [x,y]=local(e),k=e.deltaY>0?1.18:1/1.18;
  if(box[2]*k<base[2]/250||box[2]*k>base[2]*4)return;
@@ -498,8 +517,118 @@ renderer.domElement.addEventListener('pointerup',e=>{
  ray.setFromCamera({x:2*(e.clientX-rect.x)/rect.width-1,y:1-2*(e.clientY-rect.y)/rect.height},camera);
  const hit=ray.intersectObjects(group.children)[0];if(hit)select(hit.object.userData.index);
 });
+$('showNotes').onchange=paint;
+$('reviewLink').onclick=()=>activate('review');
+function proposed(e){
+ if(!e||e.removed||!e.suggestions)return [];
+ const kind=e.kind||e.suggestions.kind?.value;
+ if(!kind)return [];
+ const allowed=fields({...e,kind});
+ return Object.entries(e.suggestions).filter(([k,s])=>{
+  if(e.edited.includes(k)||e.origins?.[k]||e.conflicts?.[k])return false;
+  if(k==='kind')return !e.kind;
+  if(k==='level'&&(e.z||e.dz))return false;
+  if(k==='diameter'&&e.fromLayer)return false;
+  return allowed.includes(k);
+ });
+}
+function applyNotes(items){
+ remember();
+ for(const e of items){
+  const values=proposed(e);
+  for(const [key,s] of values.sort(([a],[b])=>Number(b==="kind")-Number(a==="kind"))){
+   if(key==='kind')parameters(e,s.value);
+   e[key]=s.value;e.origins??={};e.origins[key]='подпись DXF';
+  }
+ }
+ refresh(true);status('Применены подписи DXF · элементов '+items.length+'. Проверьте результат.');
+}
+function describe(values){
+ return values.map(([k,s])=>paramNames[k]+' '+(k==='kind'?names[s.value]:s.value+' мм')).join(' · ');
+}
+function showSuggestion(e){
+ const section=$('suggest');section.replaceChildren();
+ const values=proposed(e);
+ if(e?.conflicts)for(const [k,v] of Object.entries(e.conflicts)){
+  const line=document.createElement('div');line.className='bad';
+  line.textContent='Расхождение · '+paramNames[k]+' '+v.map(x=>names[x]||x).join(' / ');section.append(line);
+ }
+ if(!values.length)return;
+ const text=document.createElement('div'),button=document.createElement('button');
+ text.textContent='Подпись «'+[...new Set(values.map(([,s])=>s.text))].join('», «')+'»';
+ button.textContent='Принять · '+describe(values);button.onclick=()=>applyNotes([e]);section.append(text,button);
+}
+function issue(container,i,title,detail){
+ const button=document.createElement('button'),small=document.createElement('small');
+ button.textContent='№ '+(i+1)+' · '+title;small.textContent=detail;button.append(small);
+ button.onclick=()=>{
+  activate('props');select(i);
+  if(!doc.elements[i].kind&&$('workspace').dataset.layout==='model')layout('both');
+  $('selection').scrollIntoView({block:'nearest'});
+ };
+ container.append(button);
+}
+function notesPanel(){
+ const list=$('noteList');list.replaceChildren();
+ const ready=[],ambiguous=doc.unresolved||[];
+ let conflicts=0;
+ doc.elements.forEach((e,i)=>{
+  const values=proposed(e);
+  if(e.conflicts){
+   conflicts++;issue(list,i,'Расхождение',Object.entries(e.conflicts).map(([k,v])=>paramNames[k]+' '+v.join(' / ')).join(' · '));
+  }
+  if(values.length){
+   if(!e.conflicts)ready.push(e);
+   issue(list,i,describe(values),[...new Set(values.map(([,s])=>s.text))].join(' · '));
+  }
+ });
+ const total=ready.length+conflicts+ambiguous.length;
+ $('reviewLink').hidden=!total;$('reviewLink').textContent='Разобрать подписи DXF · '+total;
+ $('recognized').textContent=total?'Предложений без конфликта '+ready.length+' · расхождений '+conflicts+' · без привязки '+ambiguous.length:'Нет новых предложений по подписям.';
+ for(const text of ambiguous){
+  const item=document.createElement('p');item.textContent='Без привязки · '+text;list.append(item);
+ }
+ $('acceptNotes').hidden=!ready.length;
+ $('acceptNotes').onclick=()=>{
+  if(confirm('Применить значения из подписей к '+ready.length+' элементам? Проверьте привязки по чертежу.'))applyNotes(ready);
+ };
+}
+function auditPanel(){
+ const panel=$('auditBlock');panel.replaceChildren();panel.className='findings';
+ const label=document.createElement('h3');label.textContent='Геометрия · весь проект';panel.append(label);
+ const msg=document.createElement('p');panel.append(msg);
+ if(!doc.scale){msg.textContent='Задайте масштаб, чтобы проверить размеры.';return}
+ const groups=audit(doc);
+ const dims=dimensionChecks(doc.notes,doc.scale);
+ if(dims.length){
+  const details=document.createElement('details'),head=document.createElement('summary');
+  head.textContent='Размеры DXF · '+dims.length;details.append(head);panel.append(details);
+  for(const d of dims.sort((a,b)=>Number(b.conflict)-Number(a.conflict))){
+   const row=document.createElement('button');
+   row.onclick=()=>{
+    const [a,b]=[d.note.a,d.note.b],gap=Math.max(Math.hypot(b[0]-a[0],b[1]-a[1])*.16,1e-4);
+    box=[Math.min(a[0],b[0])-gap,-Math.max(a[1],b[1])-gap,Math.abs(b[0]-a[0])+gap*2,Math.abs(b[1]-a[1])+gap*2];
+    $('showNotes').checked=true;focusDim=d.note;
+    layout('paper');status('Показаны точки привязки размера. «Вписать» вернёт общий вид.');
+   };
+   row.textContent='По точкам '+d.mm+' мм'+(d.text?' · надпись «'+d.text+'»':'');
+   if(d.conflict){row.className='bad';details.open=true}
+   details.append(row);
+  }
+ }
+ const count=dims.filter(d=>d.conflict).length;
+ msg.textContent='Расхождений размеров от 0,5 мм · '+count+'. Проверяются наложения осей, стыки труб, зазоры до 25 мм и наличие опор горизонтальных труб. Возможные замечания требуют проверки.';
+ if(!doc.elements.some(e=>e.kind)){msg.textContent+=' Нет элементов 3D.';return}
+ for(const [key,group] of groups){
+  const details=document.createElement('details'),head=document.createElement('summary');
+  head.textContent=key+' · '+group.count;details.append(head);panel.append(details);
+  for(const item of group.items)issue(details,item.i,names[doc.elements[item.i].kind],item.message);
+  if(group.count>group.items.length)details.append('Показаны первые 100.');
+ }
+ if(!groups.size&&!count)msg.textContent+=' Замечаний по этим правилам нет.';
+}
 function refresh(reset=false){
- updateSources();
+ updateSources();notesPanel();auditPanel();
  $('undo').disabled=!history.length;
  inspect();paint();renderModel(reset);showReport();
 }
