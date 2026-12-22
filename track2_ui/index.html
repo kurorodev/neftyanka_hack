@@ -36,6 +36,24 @@
 <div id="recognized"></div>
 <button id="acceptNotes" hidden>Применить предложения</button>
 <div id="noteList" class="findings"></div>
+<details id="elevation">
+<summary>Фасад или разрез DXF</summary>
+<p>Загрузите отдельный вид с осями в плоскости XY. Горизонталь соответствует X или Y плана, вертикаль задаёт высоту Z.</p>
+<button id="openElevation">Открыть проекцию</button>
+<input hidden id="elevationFile" type="file" accept=".dxf">
+<div id="alignment" hidden>
+<p id="elevationName"></p>
+<svg id="elevationPreview" viewBox="0 0 280 150" role="img" aria-label="Оси второй проекции"></svg>
+<details id="mapping"><summary>Координаты и масштаб</summary>
+<label>По горизонтали<select id="direction"><option value="X">X плана</option><option value="Y">Y плана</option><option value="-X">−X плана</option><option value="-Y">−Y плана</option></select></label>
+<label>Мм на единицу<input type="number" step="any" id="viewScale"></label>
+<label>Сдвиг по оси, мм<input type="number" step="any" value="0" id="offset"></label>
+<label>Сдвиг Z, мм<input type="number" step="any" value="0" id="datum"></label>
+<label>Допуск, мм<input type="number" min="0.001" max="100" step="any" value="2" id="matchTol"></label>
+</details><p id="matchSummary"></p>
+<button id="applyElevation" hidden>Применить совпадения</button>
+<div id="matches" class="findings"></div>
+</div></details>
 <div id="auditBlock"></div>
 </div>
 <div id="props">

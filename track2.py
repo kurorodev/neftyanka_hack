@@ -254,6 +254,13 @@ def bundle(plan):
             export(reviewed, target)
             z.write(target, target.name)
             z.writestr("reviewed.json", json.dumps(reviewed, ensure_ascii=False, indent=2))
+        if isinstance(plan.get("review"), dict):
+            review = dict(plan["review"], scale=plan["scale"], elements=[])
+            for i, e in enumerate(plan["elements"], 1):
+                evidence = {k:e[k] for k in ("kind","layer","provenance","assumed","conflicts",
+                                              "suggestions","projection","edited") if k in e}
+                review["elements"].append(dict(id=i, **evidence))
+            z.writestr("review.json", json.dumps(review, ensure_ascii=False, indent=2))
         z.writestr("schedule.csv", csvbuf.getvalue().encode("utf-8-sig"))
         z.writestr("design.json", json.dumps(scene, ensure_ascii=False, indent=2))
     return output.getvalue()

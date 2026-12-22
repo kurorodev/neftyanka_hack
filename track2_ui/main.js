@@ -1,11 +1,11 @@
-import {audit,dimensionChecks} from './review.mjs';
+import {audit,dimensionChecks,matchElevation} from './review.mjs';
 import * as T from 'three';
 import {OrbitControls} from '/orbit.js';
 
 const $=id=>document.getElementById(id);
 const names={pipe:'Труба',beam:'Балка',column:'Колонна'};
 const colors={deck:'#92a8be',landing:'#adbbc9',base:'#748492',post:'#e59b29',rail:'#efa626',brace:'#7495ab',saddle:'#7490a4',stringer:'#497594',tread:'#b6c8d6',column:'#a2b9cb',beam:'#669ae3',pipe:'#e6ab55'};
-let platform=false,focusDim=null;
+let platform=false,focusDim=null,elevation=null;
 let doc, sourceFile, selected=-1, mode='select', first, base, box, calibration, report, history=[], busy=false;
 const status=(text,error=false)=>{ $('status').textContent=text; $('status').classList.toggle('error',error) };
 async function request(path,data){
@@ -34,20 +34,28 @@ const paramNames={kind:'Тип',rise:'Перепад',level:'Z',height:'Высо
 function updateSources(){
  for(const e of doc.elements){
   const stated=[];
-  const assumed=[];
+  const assumed=[];e.provenance={};
+  const modelKind=e.origins?.kind||(e.drawn?'обводка вручную':e.bulk?'назначено по слою':e.floor!==undefined?'план DXF':'слой DXF');
+  e.provenance.kind=modelKind;
   if(e.drawn)stated.push('Обводка вручную');
   if(e.bulk)stated.push('Применено по слою');
   if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
   if(e.origins?.kind)stated.push('Тип — '+e.origins.kind);
   for(const key of fields(e)){
    const label=paramNames[key];
-   if(e.edited.includes(key))stated.push(label+' вручную');
-   else if(e.origins?.[key])stated.push(label+' — '+e.origins[key]);
-   else if(e.floor!==undefined&&!e.drawn)continue;
-   else if(key==='level'&&(e.z||e.dz)&&doc.scale&&!e.manual)stated.push('Z из DXF');
-   else if(key==='diameter'&&e.fromLayer)stated.push('Ø из слоя DXF');
-   else if(key!=='rise')assumed.push(label);
+   let origin;
+   if(e.edited.includes(key))origin='вручную';
+   else if(e.origins?.[key])origin=e.origins[key];
+   else if(e.floor!==undefined&&!e.drawn)origin='слой DXF';
+   else if(key==='level'&&(e.z||e.dz)&&doc.scale&&!e.manual)origin='координаты DXF';
+   else if(key==='diameter'&&e.fromLayer)origin='слой DXF';
+   else if(key==='rise')origin=e.drawn?'горизонталь по умолчанию':'координаты DXF';
+   else {origin='шаблон';assumed.push(label)}
+   e.provenance[key]=origin;
+   if(origin.endsWith(' · шаблон'))assumed.push(label);
+   if(origin!=='шаблон'&&!(e.floor!==undefined&&origin==='слой DXF'))stated.push(label+' — '+origin);
   }
+  if(e.projection&&e.projection.planScale!==doc.scale)stated.push('Перепроверьте проекцию после смены масштаба');
   e.assumed=assumed;
   if(assumed.length)stated.push('По шаблону — '+assumed.join(', '));
   e.source=stated.join(' · ');
@@ -60,7 +68,7 @@ function activate(tab){
 }
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>activate(b.dataset.tab);
 function parameters(e,kind){
- e.kind=kind;delete e.removed;e.origins={};
+ e.kind=kind;delete e.removed;delete e.projection;e.origins={};
  e.rise=(e.dz||0)*(doc.scale||1);
  e.level=(e.z||e.dz) && doc.scale ? e.z*doc.scale : {column:0,beam:3000,pipe:3400}[kind]??0;
  e.height=3150;e.depth=300;e.width=200;
@@ -88,7 +96,7 @@ async function load(file,page=0,large=true){
  const pdf=file?.name.toLowerCase().endsWith('.pdf');
  if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
  const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
- focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
+ elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
  $('exampleLink').href=platform?'/KU02.xyz':'/rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
@@ -218,7 +226,7 @@ function inspect(){
  }
 }
 $('kind').onchange=()=>{
- const e=doc.elements[selected];remember();parameters(e,$('kind').value);refresh(true);
+ const e=doc.elements[selected];remember();parameters(e,$('kind').value);e.origins.kind='вручную';refresh(true);
 };
 $('remove').onclick=()=>{
  const e=doc.elements[selected];remember();
@@ -237,12 +245,15 @@ $('layer').onclick=()=>{
    if(manual)v.level=level;
    Object.assign(v,{manual,rise,edited});
   }
-  delete v.removed;v.bulk=true;v.edited=[...new Set([...v.edited,...e.edited])];
+  delete v.removed;v.bulk=true;
   for(const key of fields(e)){
    if(['level','rise'].includes(key)&&!e.edited.includes(key))continue;
    if(key==='level')v.manual=true;
    v[key]=e[key];
-   if(v!==e){v.origins??={};v.origins[key]='слой по № '+(selected+1)}
+   if(v!==e){
+    v.edited=v.edited.filter(k=>k!==key);v.origins??={};
+    v.origins[key]='слой по № '+(selected+1)+(e.provenance[key]==='шаблон'?' · шаблон':'');
+   }
   }
  }
  refresh(true);
@@ -627,17 +638,112 @@ function auditPanel(){
  }
  if(!groups.size&&!count)msg.textContent+=' Замечаний по этим правилам нет.';
 }
+$('openElevation').onclick=()=>$('elevationFile').click();
+$('elevationFile').onchange=event=>{
+ const file=event.target.files[0];event.target.value='';
+ if(!file)return;
+ run(async()=>{
+  if(!/\.dxf$/i.test(file.name)||file.size>16777216)throw Error('Выберите DXF до 16 МиБ.');
+  const result=await request('/dxf',file);
+  if(result.floors||!result.elements.some(e=>e.b))throw Error('Требуется отдельная проекция с линиями в плоскости XY.');
+  elevation=result;
+  $('elevationName').textContent=file.name;
+  $('viewScale').value=result.scale??'';$('mapping').open=!result.scale;
+  $('direction').value='X';
+  $('datum').value=$('offset').value=0;
+  $('alignment').hidden=false;
+  previewElevation();matchPanel();
+  status('Проверьте начало координат и ось проекции перед применением.');
+ });
+};
+for(const id of ['viewScale','offset','datum','direction','matchTol'])$(id).oninput=matchPanel;
+function previewElevation(){
+ const svg=$('elevationPreview');svg.replaceChildren();
+ const lines=elevation.elements.filter(e=>e.b);
+ const pts=lines.flatMap(e=>[e.a,e.b]);
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>-p[1]);
+ const x=Math.min(...xs),y=Math.min(...ys);
+ const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+ const span=Math.max(w/258,h/128,1e-10);
+ svg.setAttribute('viewBox',[x-(280*span-w)/2,y-(150*span-h)/2,280*span,150*span].join(' '));
+ elevation.elements.forEach((e,j)=>{
+  if(!e.b)return;
+  const line=document.createElementNS(svg.namespaceURI,'line');
+  for(const [key,value] of Object.entries({x1:e.a[0],x2:e.b[0],y1:-e.a[1],y2:-e.b[1],'data-line':j,'stroke-width':1.8*span,stroke:'#b9cddf'}))line.setAttribute(key,value);
+  svg.append(line);
+ });
+}
+function applyElevation(rows){
+ const label=$('elevationName').textContent;
+ if(!confirm('Перенести высоты из «'+label+'»? Элементов: '+rows.length+'. Проверьте сдвиги и соответствие осей.'))return;
+ remember();
+ for(const row of rows){
+  const e=doc.elements[row.i];
+  e.origins??={};
+  for(const [key,value] of Object.entries(row.values)){
+   e[key]=value;e.origins[key]='проекция '+$('direction').value+' № '+(row.j+1);
+   e.edited=e.edited.filter(k=>k!==key);
+  }
+  e.manual=true;
+  e.projection={file:label,planScale:doc.scale,axis:$('direction').value,id:row.j+1,scale:+$('viewScale').value,
+                offset:+$('offset').value,datum:+$('datum').value,tolerance:+$('matchTol').value};
+ }
+ refresh(true);status('Высоты обновлены · '+rows.length+'. Отмена доступна по Ctrl+Z или Cmd+Z.');
+}
+function matchPanel(){
+ if(!elevation)return;
+ const list=$('matches'),summary=$('matchSummary'),button=$('applyElevation');
+ list.replaceChildren();button.hidden=true;
+ const direction=$('direction').value;
+ let rows;
+ try{
+  const scale=$('viewScale').valueAsNumber;
+  if(!(scale>=1e-8&&scale<=1e7))throw Error('Укажите масштаб второй проекции.');
+  rows=matchElevation(doc,{...elevation,scale},{axis:direction.endsWith('Y')?1:0,sign:direction.startsWith('-')?-1:1,
+   offset:$('offset').valueAsNumber,datum:$('datum').valueAsNumber,tolerance:$('matchTol').valueAsNumber});
+ }catch(e){summary.textContent=e.message;return}
+ const ready=rows.filter(r=>r.state==='ready');
+ button.hidden=!ready.length;button.onclick=()=>applyElevation(ready);
+ const states={ready:'Предложено',conflict:'Расхождение',ambiguous:'Неоднозначно',missing:'Нет пары',invalid:'Вне диапазона',same:'Совпадает'};
+ summary.textContent=Object.entries(states).map(([k,label])=>[label,rows.filter(r=>r.state===k).length])
+  .filter(([,n])=>n).map(([label,n])=>label+' '+n).join(' · ')||'Нет подходящих осей. Сначала назначьте типы на плане.';
+ for(const row of rows){
+  const e=doc.elements[row.i];
+  const matched=['ready','conflict','same'].includes(row.state);
+  const title=document.createElement('button');
+  title.textContent='№ '+(row.i+1)+' · '+names[e.kind]+' · '+states[row.state];
+  if(matched){
+   const text=document.createElement('small');
+   text.textContent=Object.entries(row.values).map(([k,v])=>paramNames[k]+' '+e[k]+' → '+v+' мм').join(' · ');
+   title.append(text);
+  }
+  title.onclick=()=>{
+   select(row.i);
+   for(const node of list.children)node.classList.toggle('chosen',node===title);
+   for(const line of $('elevationPreview').children)line.setAttribute('stroke',matched&&+line.dataset.line===row.j?'#ffac34':'#b9cddf');
+  };
+  list.append(title);
+  if(row.state==='ready'||row.state==='conflict'){
+   const action=document.createElement('button');
+   action.textContent=row.state==='ready'?'Принять № '+(row.i+1):'Заменить высоты № '+(row.i+1);
+   action.className=row.state==='ready'?'accept':'bad';action.onclick=()=>applyElevation([row]);list.append(action);
+  }
+ }
+}
 function refresh(reset=false){
- updateSources();notesPanel();auditPanel();
+ updateSources();notesPanel();auditPanel();matchPanel();
  $('undo').disabled=!history.length;
  inspect();paint();renderModel(reset);showReport();
 }
 $('export').onclick=()=>run(async()=>{
  status('Проверка IFC4 и формирование ведомости…');
  const data=payload();
+ data.review={input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
+  dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
+  checks:Object.fromEntries(audit(doc))};
  if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
  const archive=await request('/export',JSON.stringify(data));
- save(archive,'Track2-Design.zip');status(report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, ведомость CSV и геометрия JSON');
+ save(archive,'Track2-Design.zip');status(report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, CSV, геометрия и контроль JSON');
 });
 async function compare(file){
  const data=payload();
