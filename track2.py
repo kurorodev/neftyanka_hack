@@ -17,10 +17,11 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import numpy as np
 
+from platform_dxf import ROLES as CLASSES, read_plans
+
 UI = Path(__file__).resolve().with_name("track2_ui")
 LOCK = Lock()
 LIMIT = 16 * 1024**2
-CLASSES = {"column": "Колонна", "beam": "Балка", "pipe": "Труба"}
 
 
 def demo():
@@ -60,6 +61,9 @@ def drawing(data):
             doc = ezdxf.readfile(path)
         except Exception as exc:
             raise ValueError("Не удалось прочитать DXF. Проверьте формат файла.") from exc
+    plans = read_plans(doc)
+    if plans:
+        return plans
     scale = units.conversion_factor(doc.units, 4) if doc.units in (1, 2, 4, 5, 6) else None
     elements, skipped = [], Counter()
 
@@ -141,11 +145,11 @@ def model(plan):
             return [number(x)*scale, number(y)*scale]
         level = number(e["level"], -1e7, 1e7)
         start = np.array([*xy("a"), level])/1000
-        if kind == "column":
+        if e["b"] is None:
             end = start + [0, 0, number(e["height"], 1, 1e6)/1000]
             x = np.array([1., 0, 0])
         else:
-            end = np.array([*xy("b"), level])/1000
+            end = np.array([*xy("b"), level+number(e.get("rise",0),-1e6,1e6)])/1000
         length = float(np.linalg.norm(end-start))
         if not .001 <= length <= 2000:
             raise ValueError(f"Элемент {i} — проверьте масштаб и длину.")
@@ -156,10 +160,12 @@ def model(plan):
         if kind == "pipe":
             o["radius"] = number(e["diameter"], 2, 10000)/2000
         else:
-            if kind == "beam":
+            if e["b"] is not None:
                 x = np.cross([0, 0, 1], axis)
-            o.update(profile="I", size=[number(e["width"], 30, 5000)/1000,
-                                        number(e["depth"], 30, 5000)/1000-.01, length],
+                x /= np.linalg.norm(x)
+            steel = kind in ("beam", "column")
+            o.update(profile="I" if steel else "box", size=[number(e["width"], 30, 5000)/1000,
+                                        number(e["depth"], 30, 5000)/1000-(.01 if steel else 0), length],
                      basis=np.column_stack([x, np.cross(axis, x), axis]).tolist())
         objects.append(o)
     if not objects:
@@ -226,16 +232,36 @@ def sample_cloud():
     return out.getvalue().encode()
 
 
+def platform_cloud():
+    """Synthetic test only. The DXF is the baseline; no measurements of the plant."""
+    rng = np.random.default_rng(2026)
+    parts = drawing((UI.parent / "drawings" / "KU02.dxf").read_bytes())["elements"]
+    rows = []
+    for e in parts:
+        if e["kind"] != "pipe":
+            continue
+        a, b = np.array(e["a"]), np.array(e["b"])
+        side = (b-a)[::-1]*[-1,1]/np.linalg.norm(b-a)
+        t, angle = np.meshgrid(np.linspace(.03,.97,80), np.arange(24)*np.pi/12)
+        xy = a+(b-a)*t.reshape(-1,1)+side*e["diameter"]/2*np.cos(angle.reshape(-1,1))
+        shift = {1450: 65, 4400: -38, 8010: 42}.get(e["level"], 4)
+        z = e["level"]+shift+e["diameter"]/2*np.sin(angle.ravel())
+        rows.append(np.column_stack([xy,z])+rng.normal(0, .9, (len(z),3)))
+    out = io.StringIO()
+    np.savetxt(out,np.concatenate(rows)/1000,fmt="%.5f")
+    return out.getvalue().encode()
+
+
 def compare(scene, cloud):
     """Fixed-radius transverse fit for straight pipes in a shared coordinate frame."""
     from scipy.optimize import least_squares
     if cloud.ndim != 2 or cloud.shape[1] != 3 or not np.isfinite(cloud).all() or len(cloud) < 30:
         raise ValueError("Нужны строки X Y Z в метрах, разделённые пробелами.")
-    if len(cloud) > 400000 or len(cloud)*len(scene["objects"]) > 30000000:
+    if len(cloud) > 400000 or len(cloud)*sum(o["type"]=="pipe" for o in scene["objects"]) > 30000000:
         raise ValueError("Выделите меньший участок для сверки.")
     results = []
     for o in scene["objects"]:
-        if o["type"] != "pipe":
+        if o["type"] != "pipe" or abs(o["axis"][2]) > 1e-8:
             continue
         axis = np.array(o["axis"])
         side = np.cross([0, 0, 1], axis)
@@ -295,8 +321,16 @@ class Handler(BaseHTTPRequestHandler):
         elif path in STATIC:
             mime = {"/": "text/html; charset=utf-8", "/style.css": "text/css"}.get(path, "text/javascript")
             self.send((UI / STATIC[path]).read_bytes(), mime)
+        elif path in ("/KU02.dxf", "/KU02.pdf"):
+            file = UI.parent / "drawings" / path[1:]
+            if not file.is_file():
+                self.send_error(404)
+                return
+            self.send(file.read_bytes(), "application/pdf" if path.endswith(".pdf") else "application/octet-stream")
         elif path == "/rack.dxf":
             self.send(demo(), "application/octet-stream")
+        elif path == "/KU02.xyz":
+            self.send(platform_cloud(), "application/octet-stream")
         elif path == "/rack.xyz":
             self.send(sample_cloud(), "application/octet-stream")
         else:

@@ -62,3 +62,6 @@ ScanBIM-remote.ipynb
 
 /build/
 !track2_ui/index.html
+
+!drawings/KU02.dxf
+!drawings/KU02.pdf

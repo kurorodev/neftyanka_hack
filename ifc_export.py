@@ -21,6 +21,11 @@ def ifc_class(o):
 CLASSES = {"shell": "IfcBuildingElementProxy", "bend": "IfcPipeFitting", "pipe": "IfcPipeSegment", "column": "IfcColumn", "beam": "IfcBeam"}
 
 
+CLASSES.update(deck="IfcSlab", landing="IfcSlab", tread="IfcPlate", rail="IfcRailing",
+               brace="IfcMember", post="IfcMember", stringer="IfcMember",
+               base="IfcPlate", saddle="IfcMember")
+
+
 def vector(v):
     a = np.asarray(v, dtype=float)
     if a.shape != (3,) or not np.isfinite(a).all():
@@ -251,6 +256,10 @@ def build(scene, objects):
             profile = make("IfcCircleProfileDef", ProfileType="AREA", Radius=radius)
             prop("DesignDiameter" if design else "ScannedDiameter", "IfcLengthMeasure", 2*radius)
             prop("GeometryNote", "IfcText", "Outer envelope only. Wall thickness and nominal size unknown.")
+        elif design and o.get("profile") == "box":
+            width, depth, _ = map(positive, o["size"])
+            profile = make("IfcRectangleProfileDef", ProfileType="AREA", XDim=width, YDim=depth)
+            prop("DrawingRole", "IfcLabel", kind)
         else:
             width, spacing, size_length = map(positive, o["size"])
             if o.get("profile") != "I" or not np.isclose(size_length, length):
@@ -395,7 +404,7 @@ def verify(path, scene, objects):
         elif o["type"] == "pipe":
             np.testing.assert_allclose(np.linalg.norm(vertices[:, :2], axis=1), o["radius"], atol=1e-6)
         else:
-            np.testing.assert_allclose(np.ptp(vertices[:, :2], axis=0), np.array(o["size"][:2])+[0., .01], atol=1e-6)
+            np.testing.assert_allclose(np.ptp(vertices[:, :2], axis=0), np.array(o["size"][:2])+[0., .01 if o.get("profile")=="I" else 0.], atol=1e-6)
     expected = {(str(pid), str(o["id"])) for o in objects if o["type"] == "bend" or o.get("method") == "scan-link"
                 for pid in o["pipeIds"] if str(pid) in index}
     for joint in f.by_type("IfcRelConnectsPorts"):
