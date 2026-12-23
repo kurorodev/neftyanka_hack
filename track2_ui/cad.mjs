@@ -26,10 +26,12 @@ const css=`
 @media(max-width:850px){#cad[open]{grid-template-columns:1fr 220px}}
 `;
 function unpack(s,Type){
- const bytes=Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+ const binary=atob(s),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
  return new Type(bytes.buffer);
 }
 function tint(layer){
+ if(/Свая|Перекрытие|Стена|Фундамент/i.test(layer))return 0xb5b8bc;
  if(/Огражд|Стремянк/i.test(layer))return 0xf3a646;
  if(/Лестниц|Лист|Сборк/i.test(layer))return 0xacc4d5;
  if(/Труб/i.test(layer))return 0xd9e1df;
@@ -42,8 +44,9 @@ export function showCad(data,name,download,scan,align){
  <select aria-label="Ракурс" id="angle"><option>Изометрия</option><option>Сверху</option><option>Спереди</option><option>Слева</option><option>Сзади</option></select>
  <button id="edges">Каркас</button><button id="saveCad" class="accent">IFC4 и ведомость ↓</button><button id="endCad">Закрыть</button></div>
  <div class="viewport"></div><div class="side"><h3 id="totalCad"></h3><div id="sizeCad" class="readout"></div>
- <h3 class="rule">Слои DWG</h3><div id="layersCad"></div>
+ <div id="sectionsCad" hidden><h3 class="rule">Разделы проекта</h3></div>
  <h3 class="rule">Горизонтальный разрез</h3><input type="range" id="sliceCad" style="width:100%" min="0" max="1000" value="1000"><div id="cutLevel"></div>
+ <details class="rule" id="layersPanel"><summary style="cursor:pointer">Слои DWG</summary><div id="layersCad"></div></details>
  <div id="detailCad" class="rule readout"></div>
  <div id="overlayCad" class="rule"><h3>Облако точек</h3><button id="alignCad">Найти варианты привязки</button><select id="optionsCad" style="width:100%" hidden></select><div id="qualityCad" class="readout"></div><p>Поправка XYZ, м</p><div class="offsets"></div><label><input id="cloudCad" type="checkbox">Показать точки</label><div class="readout">Для визуальной сверки задайте привязку XYZ к чертежу.</div></div>
  <div id="omittedCad" class="rule readout"></div></div>
@@ -69,19 +72,49 @@ export function showCad(data,name,download,scan,align){
   geom.setIndex(new T.BufferAttribute(unpack(part.faces,Uint32Array),1));
   geom.computeBoundingBox();bounds.union(geom.boundingBox);
   const m=new T.Mesh(geom,new T.MeshStandardMaterial({color:tint(part.layer),flatShading:true,side:T.DoubleSide,roughness:.7}));
-  m.userData={id:part.id,layer:part.layer};scene.add(m);meshes.push(m);
+  m.userData={id:part.id,layer:part.layer,section:part.section,also:part.also};scene.add(m);meshes.push(m);
   if(!groups.has(part.layer))groups.set(part.layer,[]);
   groups.get(part.layer).push(m);
  }
  const dim=b=>b.getSize(new T.Vector3()).toArray().map(fmt).join(' × ')+' мм';
  const count=()=>$('#totalCad').textContent='Объекты · '+meshes.filter(m=>m.visible).length+' из '+meshes.length;
  count();$('#sizeCad').textContent='Габариты по X, Y, Z\n'+dim(bounds);
- $('#omittedCad').textContent='Поверхности из DWG. Без оболочек: '+data.skipped+'. Пропущено сложных оболочек: '+data.omitted+'. Экспорт включает все слои без отсечения.';
+ $('#omittedCad').textContent='Поверхности из DWG. Без оболочек: '+data.skipped+'. Пропущено сложных оболочек: '+data.omitted+'.'+(download?' Экспорт включает все слои без отсечения.':'');
+ const sections=new Map(),disabledLayers=new Set();
+ function visibility(){
+  const visible=ref=>!disabledLayers.has(ref.layer)&&sections.get(ref.section)?.checked!==false;
+  for(const m of meshes)m.visible=visible(m.userData)||!!m.userData.also?.some(visible);
+  count();select(null);
+ }
+ const panel=$('#sectionsCad');
+ const titles={'КМ':'Основной каркас','КМ1':'Металлоконструкции','КМ2':'Площадки и лестницы','КЖ':'Основания','КЖ1':'Перекрытия','АС':'Строительная часть'};
+ for(const part of data.parts){
+  const key=part.section;
+  if(!key||sections.has(key))continue;
+  const label=document.createElement('label'),tick=document.createElement('input'),title=document.createElement('span');
+  tick.type='checkbox';tick.checked=true;tick.onchange=visibility;
+  title.textContent=key+(titles[key]?' · '+titles[key]:'');
+  label.append(tick,title);panel.append(label);sections.set(key,tick);
+ }
+ panel.hidden=!sections.size;$('#layersPanel').open=!sections.size;
+ if(sections.size){
+  for(const [text,only] of [['Все разделы',null],['Только КМ2','КМ2']]){
+   if(only&&!sections.has(only))continue;
+   const button=document.createElement('button');button.textContent=text;
+   button.onclick=()=>{
+    for(const [key,tick] of sections)tick.checked=!only||key===only;
+    for(const tick of $('#layersCad').querySelectorAll('input'))tick.checked=true;
+    disabledLayers.clear();visibility();
+   };
+   panel.append(button);
+  }
+  $('#omittedCad').textContent+=' Точных повторов исключено: '+data.duplicates+'.';
+ }
  for(const [layer,items] of [...groups].sort((a,b)=>b[1].length-a[1].length)){
   const label=document.createElement('label'),tick=document.createElement('input'),title=document.createElement('span');
   tick.type='checkbox';tick.checked=true;title.textContent=layer.replace(/^3D_([^_]*)_/,'')||layer;
   label.title=layer;label.append(tick,title,String(items.length));$('#layersCad').append(label);
-  tick.onchange=()=>{for(const m of items)m.visible=tick.checked;count();select(null);draw()};
+  tick.onchange=()=>{if(tick.checked)disabledLayers.delete(layer);else disabledLayers.add(layer);visibility()};
  }
  const center=bounds.getCenter(new T.Vector3()),radius=bounds.getSize(new T.Vector3()).length()/2;
  const resize=()=>{
@@ -102,7 +135,8 @@ export function showCad(data,name,download,scan,align){
   if(selected)selected.material.emissive.set(0);
   selected=m;
   if(m)m.material.emissive.set(0xef6512);
-  $('#detailCad').textContent=m?'DWG #'+m.userData.id+'\n'+m.userData.layer+'\nГабариты XYZ\n'+dim(m.geometry.boundingBox):'Выберите элемент в модели';
+  const extra=m?.userData.also?.map(ref=>'\n'+ref.section+' #'+ref.id).join('')||'';
+  $('#detailCad').textContent=m?(m.userData.section||'DWG')+' #'+m.userData.id+extra+'\n'+m.userData.layer+'\nГабариты XYZ\n'+dim(m.geometry.boundingBox):'Выберите элемент в модели';
   draw();
  }
  select(null);

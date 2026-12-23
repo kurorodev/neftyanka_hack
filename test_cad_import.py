@@ -50,3 +50,22 @@ class DrawingImport(unittest.TestCase):
         draw.line((45,10,45,140),0,2)
         draw.line((100,100,106,100),0)
         self.assertEqual(len(raster_lines(image)),2)
+
+
+class AssemblyTest(unittest.TestCase):
+    def test_world_offsets_and_duplicate_handles(self):
+        from assemble_cad import assemble
+        from cad_import import web_scene
+        import base64
+
+        def scene(x):
+            vertices = np.eye(3) + [x, 0, 0]
+            return web_scene([('A', 'Beam', vertices, np.array([[0, 1, 2]]))], 1, 0)
+
+        combined = assemble([('КМ', scene(2000)), ('КМ1', scene(3000)), ('КМ2', scene(2000))])
+        self.assertEqual(len(combined['parts']), 2)
+        self.assertEqual(combined['duplicates'], 1)
+        self.assertEqual(combined['skipped'], 3)
+        self.assertEqual(combined['parts'][0]['also'][0]['section'], 'КМ2')
+        xyz = np.frombuffer(base64.b64decode(combined['parts'][1]['xyz']), '<f4')
+        np.testing.assert_equal(xyz.reshape(-1, 3), np.eye(3) + [3000, 0, 0])

@@ -3879,7 +3879,7 @@ if(config.local){
  let scanVersion=0;
  const scanIds=new WeakMap();
  window.station={
-  km2:config.km2,
+  km2:config.km2,assembly:config.assembly,
   close:()=>desk.close(),
   scan:()=>{
    if(!data||!points?.length||document.body.dataset.import)return null;
@@ -3898,7 +3898,8 @@ if(config.local){
   }catch{fileError('Не удалось открыть учебный скан КУ-02.')}
   finally{$('paired').disabled=false}
  };
- $('startKm2').hidden=!config.km2;
+ $('startKm2').hidden=!(config.assembly||config.km2);
+ if(config.assembly)$('startKm2').textContent='Демо · Сборная модель из 6 DWG';
  $('startKm2').onclick=()=>{
   window.station.demoRequested=true;
   $('startDrawing').click();

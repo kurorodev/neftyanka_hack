@@ -387,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not self.local():
             self.send_error(403)
+        elif path == "/Assembly.scene" and (UI.parent / "drawings/Assembly.scene").is_file():
+            self.send((UI.parent / "drawings/Assembly.scene").read_bytes(), "application/json")
         elif path == "/KM2.scene" and KM2_DEMO.is_file():
             self.send(KM2_DEMO.read_bytes(), "application/json")
         elif path in STATIC:
