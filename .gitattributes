@@ -3,3 +3,5 @@
 *.laz binary
 *.pt binary
 macos/appcast.xml -text
+
+KU2/* -text
