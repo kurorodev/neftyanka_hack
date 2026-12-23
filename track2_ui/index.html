@@ -2,11 +2,11 @@
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ось BIM · Модель по чертежу</title>
-<link rel="stylesheet" href="/style.css">
-<script type="importmap">{"imports":{"three":"/three.js"}}</script>
-<script type="module" src="/main.js"></script></head>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./three.js"}}</script>
+<script type="module" src="./main.js"></script></head>
 <body>
-<header><strong><svg width="29" height="29" viewBox="0 0 40 40" fill="none" stroke="#76cfff" stroke-width="4"><ellipse cx="20" cy="20" rx="11" ry="17" transform="rotate(35 20 20)"/><path d="M1 20h38"/></svg>Ось BIM</strong><span>Трек 2</span><b id="name"></b>
+<header><strong><svg width="29" height="29" viewBox="0 0 40 40" fill="none" stroke="#76cfff" stroke-width="4"><ellipse cx="20" cy="20" rx="11" ry="17" transform="rotate(35 20 20)"/><path d="M1 20h38"/></svg>Ось BIM</strong><button id="backScan" hidden>← Скан</button><span id="trackLabel">Трек 2</span><b id="name"></b>
 <button id="demo">КУ-02</button><button id="simple">Эстакада</button><button id="open">Открыть DXF / PDF</button><button id="export" class="primary">Экспорт проекта ↓</button></header>
 <input hidden id="drawing" type="file" accept=".dxf,.pdf"><input hidden id="cloud" type="file" accept=".xyz,.txt">
 <main>
@@ -14,7 +14,7 @@
 <div id="views"><button data-layout="paper">Чертёж</button><button data-layout="both">План + 3D</button><button data-layout="model">3D</button>
 <select id="floor" aria-label="План на отметке" hidden></select>
 <label id="isolator" hidden><input type="checkbox" id="isolate">Один ярус</label>
-<button id="undo" title="Отменить последнее изменение">Отменить</button><a id="sheets" href="/KU02.pdf" target="_blank" rel="noopener">Листы А2 ↗</a></div>
+<button id="undo" title="Отменить последнее изменение">Отменить</button><a id="sheets" href="./KU02.pdf" target="_blank" rel="noopener">Листы А2 ↗</a></div>
 <div id="workspace">
 <section id="paper">
 <div class="bar"><strong>План</strong><select id="pages" aria-label="Лист PDF" hidden></select>
@@ -58,7 +58,7 @@
 </div>
 <div id="props">
 <h3>Чертёж</h3>
-<div id="set"><a href="/KU02.dxf" download>DXF · планы</a>　<a href="/KU02.pdf" download>PDF · 6 листов</a></div>
+<div id="set"><a href="./KU02.dxf" download>DXF · планы</a>　<a href="./KU02.pdf" download>PDF · 6 листов</a></div>
 <div id="origin"></div><div id="pdfTools" hidden></div><label>Мм на единицу плана<input id="factor" type="number" step="any" min="0"></label>
 <div id="notice"></div>
 <button id="reviewLink" hidden></button>
@@ -69,15 +69,26 @@
 <div class="row"><button id="layer">На весь слой</button><button id="remove">Исключить</button></div>
 <p id="info"></p>
 <h3>Слои плана</h3><div id="layers"></div>
-<p>Пример для обучения · <a href="/rack.dxf" download>Скачать DXF</a></p>
+<p>Пример для обучения · <a href="./rack.dxf" download>Скачать DXF</a></p>
 </div>
 <div id="check" hidden>
-<h3>Сравнение с измерениями</h3>
+<div id="linked" hidden>
+<h3>Скан рабочей станции</h3>
+<p id="linkedName"></p>
+<details id="translation"><summary>Сдвиг скана к проекту, мм</summary>
+<p>Координаты проекта = координаты скана + сдвиг. Оси должны быть параллельны.</p>
+<label>X<input id="dx" type="number" step="any" value="0"></label>
+<label>Y<input id="dy" type="number" step="any" value="0"></label>
+<label>Z<input id="dz" type="number" step="any" value="0"></label>
+</details>
+<div class="row"><button id="overlayScan">Наложить</button><button id="inspectScan">Сверить трубы</button></div>
+<p id="linkedStatus" role="status"></p></div>
+<h3>Допуск и отчёт</h3>
 <p>Только прямые горизонтальные трубы. Координаты скана и плана должны совпадать. Файл XYZ в метрах, три столбца через пробел.</p>
 <label>Допуск, мм<input id="tolerance" type="number" min="0" step="any" value="20"></label>
 <p>20 мм — учебное значение. Введите допуск по вашему ТЗ.</p>
 <button id="scan">Загрузить XYZ</button> <button id="example">Тестовый скан</button>
-<p><a id="exampleLink" href="/rack.xyz" download>Скачать тестовый XYZ</a></p>
+<p><a id="exampleLink" href="./rack.xyz" download>Скачать тестовый XYZ</a></p>
 <div id="report"></div>
 </div>
 </aside>

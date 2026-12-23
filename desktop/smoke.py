@@ -23,6 +23,15 @@ def check(root):
         connection.request("GET", "/?import=1")
         response = connection.getresponse()
         assert response.status == 200 and b'"workshop":true' in response.read()
+        for name in ("", "main.js", "station.mjs", "review.mjs", "three.js", "KU02.pdf", "KU02.dxf"):
+            connection.request("GET", "/drawing/" + name)
+            response = connection.getresponse()
+            content = response.read()
+            assert response.status == 200 and content, name
+        connection.request("POST", "/drawing/dxf", content,
+                           {"X-Track": "2", "Origin": f"http://127.0.0.1:{port}"})
+        response = connection.getresponse()
+        assert response.status == 200 and len(json.loads(response.read())["elements"]) == 455
         connection.request("POST", "/import?format=laz&units=m", (root / "app/Sample-workshop.laz").read_bytes(),
                            {"X-ScanBIM": "local", "Origin": f"http://127.0.0.1:{port}"})
         response = connection.getresponse()

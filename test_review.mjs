@@ -71,3 +71,14 @@ test('Project zero from crossing on a PDF and elevation alignment',()=>{
  assert.deepEqual(projectPoint(plan,[30,-20]),[2000,0]);
  assert.equal(matchElevation(plan,drawing({a:[2000,4000],b:[6000,4000]}))[0].state,'ready');
 });
+
+import {sampleScan} from './track2_ui/station.mjs';
+test('Workstation restores global metres once, preserves input and bounds the sample',()=>{
+ const scan={name:'test',id:1,origin:[12,-10,5],points:new Float32Array([1,2,3,4,5,6,7,8,9,10,11,12])};
+ const {points,source}=sampleScan(scan,[500,-250,0],2);
+ assert.deepEqual(points,[[13.5,-8.25,8],[19.5,-2.25,14]]);
+ assert.equal(source.total,4);
+ assert.equal(source.used,2);
+ assert.equal(scan.points[0],1);
+ assert.throws(()=>sampleScan(scan,[NaN,0,0],4));
+});

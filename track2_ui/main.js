@@ -1,15 +1,23 @@
+import {sampleScan} from './station.mjs';
 import {audit,dimensionChecks,matchElevation,pipeEnds,projectPoint,snapOrigin,changedFrame} from './review.mjs';
 import * as T from 'three';
-import {OrbitControls} from '/orbit.js';
+import {OrbitControls} from './orbit.js';
 
 const $=id=>document.getElementById(id);
+const station=window.parent!==window&&location.pathname==='/drawing/'?window.parent.station:null;
+if(station){
+ document.body.classList.add('workstation');
+ $('backScan').hidden=$('linked').hidden=false;
+ $('trackLabel').hidden=true;
+ $('backScan').onclick=()=>station.close();
+}
 const names={pipe:'Труба',beam:'Балка',column:'Колонна'};
 const colors={deck:'#92a8be',landing:'#adbbc9',base:'#748492',post:'#e59b29',rail:'#efa626',brace:'#7495ab',saddle:'#7490a4',stringer:'#497594',tread:'#b6c8d6',column:'#a2b9cb',beam:'#669ae3',pipe:'#e6ab55'};
 let platform=false,focusDim=null,elevation=null;
 let doc, sourceFile, selected=-1, mode='select', first, base, box, calibration, report, history=[], busy=false;
 const status=(text,error=false)=>{ $('status').textContent=text; $('status').classList.toggle('error',error) };
 async function request(path,data){
- const r=await fetch(path,{method:'POST',headers:{'X-Track':'2'},body:data});
+ const r=await fetch("."+path,{method:'POST',headers:{'X-Track':'2'},body:data});
  if(!r.ok)throw Error((await r.json()).error||'Ошибка сервера');
  return path==='/export'?r.blob():r.json();
 }
@@ -93,14 +101,14 @@ $('isolate').onchange=()=>{selected=-1;refresh(true)};
 async function load(file,page=0,large=true){
  status('Чтение чертежа…');
  const sample=!file;
- const raw=file||await (await fetch(large?'/KU02.dxf':'/rack.dxf')).blob();
+ const raw=file||await (await fetch(large?'./KU02.dxf':'./rack.dxf')).blob();
  if(raw.size>16777216)throw Error('Файл больше 16 МиБ.');
  const pdf=file?.name.toLowerCase().endsWith('.pdf');
  if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
  const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
  elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
- $('exampleLink').href=platform?'/KU02.xyz':'/rack.xyz';
+ $('exampleLink').href=platform?'./KU02.xyz':'./rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
  $('projection').value='iso';
  $('floor').replaceChildren();$('isolate').checked=false;
@@ -524,7 +532,7 @@ const directions={iso:[.62,-1,.49],reverse:[-.62,1,.49],front:[0,-1,0],back:[0,1
 function fit(){
  const view=$('projection').value;
  const bounds=new T.Box3();
- for(const child of group.children)if(child.isMesh)bounds.expandByObject(child);
+ for(const child of group.children)if(child.isMesh||child.isPoints)bounds.expandByObject(child);
  if(bounds.isEmpty()){draw();return}
  const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
  if(!$('view').clientWidth)return;
@@ -535,7 +543,7 @@ function fit(){
  controls.target.copy(center);controls.update();
  camera.updateMatrixWorld();
  const projected=new T.Box3();
- for(const child of group.children)if(child.isMesh){
+ for(const child of group.children)if(child.isMesh||child.isPoints){
   const m=new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,child.matrixWorld);
   projected.union(child.geometry.boundingBox.clone().applyMatrix4(m));
  }
@@ -845,17 +853,55 @@ $('export').onclick=()=>run(async()=>{
  data.review={zero:doc.zero||[0,0],scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
   dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
   checks:Object.fromEntries(audit(doc))};
+ if(report?.linked)data.review.scan={...report.linked,comparison:!report.overlayOnly,toleranceMM:+$('tolerance').value,rows:report.rows};
  if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
  const archive=await request('/export',JSON.stringify(data));
  save(archive,'Track2-Design.zip');status(report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, CSV, геометрия и контроль JSON');
 });
-async function compare(file){
+let linkedId=null;
+function syncStation(){
+ if(!station)return;
+ const scan=station.scan();
+ if(linkedId!==scan?.id){
+  if(report?.linked){report=null;if(doc)refresh(true)}
+  for(const key of ['dx','dy','dz'])$(key).value=0;
+  linkedId=scan?.id;
+ }
+ $('linkedName').textContent=scan?scan.name+' · '+(scan.points.length/3).toLocaleString('ru-RU')+' точек в сцене':'Откройте скан в рабочей станции и дождитесь обработки.';
+ $('overlayScan').disabled=$('inspectScan').disabled=!scan;
+}
+function offsets(){return ['dx','dy','dz'].map(id=>$(id).valueAsNumber)}
+function overlay(){
+ payload();
+ const scan=station.scan();
+ const {points,source}=sampleScan(scan,offsets(),120000);
+ report={rows:[],points,showPoints:true,accepted:new Set(),byId:new Map(),name:scan.name,linked:source,overlayOnly:true};
+ layout('model');refresh(true);status('Скан наложен на проект. Проверьте совмещение по общим ориентирам.');
+}
+$('overlayScan').onclick=()=>run(overlay);
+$('inspectScan').onclick=()=>run(async()=>{
+ const pipes=payload().elements.filter(e=>e.kind==='pipe');
+ const n=pipes.filter(e=>e.b&&!e.rise).length;
+ if(!n)throw Error('Сверка доступна для прямых горизонтальных труб.');
+ const {points,source}=sampleScan(station.scan(),offsets(),Math.min(200000,Math.floor(30000000/pipes.length)));
+ const xyz=points.map(row=>row.map(v=>v.toFixed(6)).join(' ')).join('\n');
+ const file=new File([xyz],source.name);
+ await compare(file,source);
+ layout('model');
+});
+for(const key of ['dx','dy','dz'])$(key).oninput=()=>{
+ if(report?.linked){report=null;refresh(true);status('Сдвиг изменён. Повторите наложение или сверку.')}
+};
+window.addEventListener('stationchange',syncStation);
+syncStation();
+async function compare(file,linked=null){
  const data=payload();
  if(file.size>15000000)throw Error('Для сверки выберите XYZ до 15 МБ.');
  status('Сверка поперечных сечений…');
  data.xyz=await file.text();
  const {rows,points}=await request('/compare',JSON.stringify(data));
- report={rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
+ if(linked&&(station.scan()?.id!==linked.id||offsets().some((v,i)=>v!==linked.offsetMM[i])))throw Error('Скан или сдвиг изменился. Повторите сверку.');
+ report={linked,rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
  selected=-1;refresh();status('Сверка завершена · выберите строку для подсветки трубы');
 }
 $('example').onclick=()=>run(async()=>compare(await (await fetch($('exampleLink').href)).blob()));
@@ -867,13 +913,20 @@ $('tolerance').onchange=()=>{
 };
 function showReport(){
  const container=$('report');container.replaceChildren();
+ $('linkedStatus').textContent=report?.linked?'Использовано '+report.linked.used.toLocaleString('ru-RU')+' из '+report.linked.total.toLocaleString('ru-RU')+' точек сцены. Сдвиг XYZ, мм · '+report.linked.offsetMM.join(' / '):'';
  if(!report)return;
  const tol=+$('tolerance').value;
+ if(report.linked&&!report.overlayOnly){
+  const valid=report.rows.filter(r=>r.valid);
+  const count=valid.filter(r=>r.mm>tol).length;
+  $('linkedStatus').textContent='Оценено труб '+valid.length+' из '+report.rows.length+' · превышений '+count+'. '+$('linkedStatus').textContent;
+ }
  const intro=document.createElement('p');
  intro.textContent=report.name+' · поперечное смещение оси. Зелёный — в допуске, красный — превышение, серый — нет оценки. Выбранная труба выделена голубым.';
  const toggle=document.createElement('button');
  toggle.textContent=report.showPoints?'Скрыть облако':'Показать облако';
- toggle.onclick=()=>{report.showPoints=!report.showPoints;refresh()};
+ toggle.onclick=()=>{report.showPoints=!report.showPoints;refresh(true)};
+ if(report.overlayOnly){container.append(toggle);return}
  container.append(toggle,intro);
  const csv=[['Труба','ΔX, мм','ΔY, мм','ΔZ, мм','Смещение, мм','Допуск, мм','Точки','Медиана невязки, мм','Результат','Поправка принята']];
  for(const r of report.rows){

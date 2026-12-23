@@ -787,8 +787,22 @@ body:is(.empty,.presenting,[data-tool]) #cadViewport{display:none}
 body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
 @media(max-width:1050px),(max-height:620px){#viewCube{display:none}}
 @media(min-width:1051px) and (min-height:621px){#stage #statusBar{max-width:calc(100% - 155px)}}
+
+#drawingDesk{margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#191d24}
+#drawingFrame{display:block;width:100%;height:100%;border:0}
+#drawingDesk::backdrop{background:#191d24}
+#openDrawing{color:var(--accent);white-space:nowrap}
+#entryOptions{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:6px;flex-wrap:wrap}
+#entryOptions #importTitle{margin:0}
+#entryOptions #startDrawing{border-color:var(--accent);color:var(--accent)}
+body.empty #stage #importBox{padding-block:20px}
+body.empty #dropZone{min-height:132px}
+#online #paired,#online #workshop{margin-top:9px}
+@media(min-width:761px){body.empty #online #dropZone{padding-block:12px;margin-block:12px}}
+@media(max-width:1050px){header .actions{gap:3px}header .actions button{padding-inline:6px}}
 </style></head>
 <body>
+<dialog id="drawingDesk" aria-label="Проект по чертежам"><iframe id="drawingFrame" title="План, модель и сверка"></iframe></dialog>
 <header>
  <div class="row">
   <svg class="logo" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true">
@@ -799,6 +813,7 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
  <div class="row actions">
   <small id="mode" class="desktop"></small>
   <button id="contrast" aria-pressed="false" aria-label="Повышенный контраст" title="Повышенный контраст">◐</button>
+  <button id="openDrawing" hidden>Чертежи</button>
   <button id="upload" aria-label="Загрузить облако точек"><span>Новый скан</span></button>
   <button id="present" disabled>Показ</button>
   <button id="export" class="primary" disabled>Экспорт</button>
@@ -883,8 +898,8 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
 <button id="home">Исходный вид</button><div id="caption" hidden></div><div id="scale"><small id="units"></small><div id="ruler"></div></div>
 <div id="importBox" aria-labelledby="importTitle" role="region" hidden>
  <button id="closeImport" aria-label="Закрыть" hidden>×</button>
- <div class="eyebrow">Импорт</div>
- <h1 id="importTitle">Новый скан</h1>
+ <div id="entryOptions"><h1 id="importTitle">Новый скан</h1>
+ <button id="startDrawing" hidden>Чертежи · DXF / PDF →</button></div>
  <div id="offline" hidden>
   <p>Это автономная копия. Для загрузки файла запустите приложение из папки проекта с установленными зависимостями.</p>
   <p>macOS и Linux<br><code>.venv/bin/python app.py --open</code></p>
@@ -903,6 +918,7 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
    <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
   </div>
   <small>Один участок до 250 м по каждой оси. Ось Z направлена вверх. Для текста — X Y Z через пробелы, без заголовка.</small>
+  <button id="paired" class="wide gap" hidden>Тестовый скан КУ-02 · для сверки с чертежом</button>
   <button id="workshop" class="wide gap" hidden>Открыть тестовый цех</button>
   <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
   <a id="openBlocks" href="/blocks" target="_blank" rel="noopener" hidden>Вся площадка · просмотр по блокам ↗</a>
@@ -923,10 +939,10 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
  <button id="archive" class="primary wide gap" hidden>Скачать результат · ZIP</button>
 </section>
 <section id="intro" hidden>
- <div class="eyebrow">Лазерное сканирование</div>
- <h2>Облако точек.<br>Модель объекта.</h2>
+ <div class="eyebrow">Рабочая станция</div>
+ <h2>Скан и чертёж.<br>Модель объекта.</h2>
  <canvas id="diagram" width="1160" height="640" aria-hidden="true"></canvas>
- <p>Распознайте трубопроводы и конструкции, проверьте размеры в 3D и выгрузите модель в IFC.</p>
+ <p>Соберите модель по точкам или чертежу. Сопоставьте оси труб с замерами и выгрузите результат в IFC.</p>
  <small>Файлы обрабатываются на этом компьютере. Скачайте результат до закрытия страницы.</small>
 </section>
 <nav aria-label="Панель модели"><button data-panel="scene">Обзор</button><button data-panel="layerSection">Слои</button><button data-panel="objects">Объекты</button><button data-panel="checks">Проверка</button></nav>
@@ -2254,7 +2270,7 @@ $('next').onclick=()=>tourState.index===tourState.steps.length-1?endTour():showS
 $('prev').onclick=()=>showStep(tourState.index-1);
 $('leave').onclick=()=>endTour();
 document.addEventListener('keydown',e=>{
- if($('downloads').open||$('keys').open)return;
+ if($('drawingDesk').open||$('downloads').open||$('keys').open)return;
  if(!$('importBox').hidden){
   if(e.key==='Escape'&&!$('closeImport').hidden)$('closeImport').click();
   if(e.key==='Tab'&&data){
@@ -3623,14 +3639,14 @@ async function importCloud(file,preset='example'){
  };
  const filename=file?file.name:preset==='example'?'S008.ply':'Тестовый цех · синтетический LAZ';
  const format=file?filename.split('.').pop().toLowerCase():preset;
- const units=file?$('unitsIn').value:'m';
+ const units=file&&preset!=='paired'?$('unitsIn').value:'m';
  if(file&&!['xyz','txt','las','laz','ply'].includes(format)){
   fileError('Формат '+format.toUpperCase()+' не поддерживается. Выберите XYZ, TXT, LAS, LAZ или PLY.');return;
  }
  if(file&&(!file.size||file.size>256*1024**2)){
   fileError('Нужен непустой файл размером до 256 МиБ.');return;
  }
- const controls=['station','run','radius','group','upload','save'];
+ const controls=['station','run','radius','group','upload','save','openDrawing'];
  $('present').disabled=true;$('export').disabled=true;
  controls.forEach(k=>$(k).disabled=true);
  closeImport();
@@ -3857,6 +3873,37 @@ if(!config.local){
  document.querySelector('header .sub').after(Object.assign(document.createElement('small'),{textContent:'Автономно',className:'offlineTag'}));
 }
 arrangeWorkspace();
+if(config.local){
+ const desk=$('drawingDesk'),frame=$('drawingFrame');
+ let scanVersion=0;
+ const scanIds=new WeakMap();
+ window.station={
+  close:()=>desk.close(),
+  scan:()=>{
+   if(!data||!points?.length||document.body.dataset.import)return null;
+   if(!scanIds.has(points))scanIds.set(points,++scanVersion);
+   return {id:scanIds.get(points),name:$('docName').textContent,points,origin:data.origin};
+  }
+ };
+ $('openDrawing').hidden=$('startDrawing').hidden=$('paired').hidden=false;
+ $('paired').onclick=async()=>{
+  $('paired').disabled=true;
+  try{
+   const response=await fetch('/drawing/KU02.xyz');
+   if(!response.ok)throw Error();
+   const file=new File([await response.blob()],'КУ-02 · учебный скан.xyz');
+   await importCloud(file,'paired');
+  }catch{fileError('Не удалось открыть учебный скан КУ-02.')}
+  finally{$('paired').disabled=false}
+ };
+ $('openDrawing').onclick=$('startDrawing').onclick=()=>{
+  if(data&&!$('importBox').hidden)closeImport();
+  desk.showModal();
+  if(!frame.hasAttribute('src'))frame.src='/drawing/';
+  else frame.contentWindow.dispatchEvent(new Event('stationchange'));
+  frame.focus();
+ };
+}
 const startImport=config.local&&(new URLSearchParams(location.search).has('import')||!Object.keys(config.stations).length);
 if(config.local){
  const prompt=new Option('Выбрать станцию проекта…','');prompt.disabled=true;

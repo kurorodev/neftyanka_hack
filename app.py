@@ -3,7 +3,8 @@ import argparse
 import base64
 import json
 from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
+from track2 import Handler as DrawingHandler
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
@@ -148,12 +149,18 @@ def page(embedded=None):
     return html.replace("/*CONFIG*/null", config).encode()
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(DrawingHandler):
     def do_POST(self):
+        if self.path.startswith("/drawing/"):
+            self.path = self.path[len("/drawing"):]
+            return super().do_POST()
         from cloud_import import handle_import
         handle_import(self, LOCK)
 
     def do_GET(self):
+        if self.path.startswith("/drawing/"):
+            self.path = self.path[len("/drawing"):]
+            return super().do_GET()
         url = urlsplit(self.path)
         args = parse_qs(url.query)
         mime = "application/json"

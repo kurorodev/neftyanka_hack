@@ -110,3 +110,29 @@ nav button{padding-inline:1px;font-size:13px}
 #pdfTools p{margin:6px 0}
 #plan [data-pdf]{cursor:pointer}
 #plan [data-pdf]:hover{fill-opacity:.42}
+
+/* Embedded workstation uses the same graphite panels and amber controls as the scan view. */
+body.workstation{--line:#414b57;--blue:#ffb357;background:#12161d;color:#edf2f7;font:13px/1.42 "Segoe UI",-apple-system,BlinkMacSystemFont,Arial,sans-serif;color-scheme:dark}
+.workstation header{height:41px;padding:0 12px;background:#191d24;border-bottom:1px solid #13171d}
+.workstation header strong{font-size:17px}
+.workstation header svg{width:26px;height:26px;stroke:#ffb357}
+.workstation :is(button,input,select,#projection){background:#313741;color:#edf2f7;border-color:#48515e;border-radius:3px;padding:5px 9px}
+.workstation button:hover:not(:disabled){background:#424d5c;color:white}
+.workstation :is(.primary,button.active):not(:disabled){color:#241904;background:#ffad49;border-color:#ffad49}
+.workstation #views,.workstation .bar,.workstation .planfoot,.workstation aside,.workstation nav,.workstation dialog,.workstation footer{background:#252a32;color:#edf2f7}
+.workstation #model{background:#202730}
+.workstation :is(p,small,#source,#origin,#coords,#hint,.findings small){color:#b9c6d6}
+.workstation nav button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:12px 0;background:#202630}
+.workstation nav button.active:not(:disabled){background:#303845;color:#ffb357;border-color:#ffb357}
+.workstation #layers button,.workstation #report .result,.workstation .findings button{background:transparent;color:inherit;border-color:#404958;border-radius:0}
+.workstation #layers button.active,.workstation #layers button:hover,.workstation #report .result:hover,.workstation .findings button:hover{background:#354d67;color:#fff}
+.workstation #report .result.bad,.workstation .bad,.workstation #notice{color:#ffac96}
+.workstation #report .result.good,.workstation .good{color:#8eddb7}
+.workstation #suggest:not(:empty),.workstation #reviewLink,.workstation #acceptNotes,.workstation #suggest button,.workstation #matches .chosen{background:#354d67;color:#ebf5ff;border-color:#6994bf}
+.workstation #matches .accept{color:#ffb357}
+.workstation input[type=checkbox]{accent-color:#ffb357}
+.workstation #linked{border-bottom:1px solid var(--line);margin-bottom:15px}
+.workstation #inspectScan{color:#ffb357;border-color:#d9943c}
+.workstation summary{cursor:pointer}
+.workstation #backScan{white-space:nowrap;color:#ffb357}
+@media(max-width:800px){.workstation header{height:auto;flex-wrap:wrap;padding:6px}}

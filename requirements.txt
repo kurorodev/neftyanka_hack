@@ -5,3 +5,6 @@ torch>=2.8,<3
 laspy>=2.5,<3
 lazrs>=0.6,<1
 plyfile>=1,<2
+ezdxf>=1.4,<2
+pypdfium2>=5,<6
+Pillow>=11

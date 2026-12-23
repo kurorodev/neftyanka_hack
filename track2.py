@@ -349,7 +349,7 @@ def compare(scene, cloud):
     return results
 
 
-STATIC = {"/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+STATIC = {"/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 

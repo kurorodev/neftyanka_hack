@@ -77,6 +77,11 @@ def build():
     shutil.copytree(deps, resources / "python", symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
     shutil.copy2(HERE / "OsBIM.icns", resources)
+    shutil.copytree(ROOT / "track2_ui", code / "track2_ui",
+                    ignore=shutil.ignore_patterns(".DS_Store", "__pycache__", "*.map"))
+    (code / "drawings").mkdir()
+    for name in ("KU02.dxf", "KU02.pdf", "Review-plan.dxf", "Review-front.dxf"):
+        shutil.copy2(ROOT / "drawings" / name, code / "drawings")
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, code)
