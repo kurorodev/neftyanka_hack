@@ -27,10 +27,11 @@
 <option value="front">Спереди</option><option value="back">Сзади</option>
 <option value="left">Слева</option><option value="right">Справа</option>
 <option value="top">Сверху</option><option value="bottom">Снизу</option></select></div>
-<div class="legend"><span>Колонны</span><span>Балки</span><span>Трубы</span></div></section>
+<div class="legend" id="fusionLegend" hidden><span>В допуске</span><span>Превышение</span><span>Принято</span><span>Нет оценки</span><span>По проекту</span></div>
+<div class="legend" id="typeLegend"><span>Колонны</span><span>Балки</span><span>Трубы</span></div></section>
 </div>
 </div><aside>
-<nav><button data-tab="props" class="active">Параметры</button><button data-tab="review">Контроль</button><button data-tab="check">Сверка труб</button></nav>
+<nav><button data-tab="props" class="active">Параметры</button><button data-tab="review">Контроль</button><button data-tab="check">Проект + скан</button></nav>
 <div id="review" hidden>
 <h3>Чтение чертежа</h3>
 <div id="recognized"></div>
@@ -72,11 +73,19 @@
 <p>Пример для обучения · <a href="./rack.dxf" download>Скачать DXF</a></p>
 </div>
 <div id="check" hidden>
+<h3>Совместная модель</h3>
+<p>Сверьте оси труб, балок и колонн по точкам. Остальные детали сохранят проектное положение. Примите нужные смещения перед экспортом.</p>
+<button id="fuseScan" class="primary" hidden>Объединить с открытым сканом</button>
+<div class="row"><button id="fuseFile">Открыть XYZ</button><button id="fuseDemo">Пример КУ-02</button></div>
+<input hidden id="fusionFile" type="file" accept=".xyz,.txt">
+<p id="demoHint">Пример использует синтетические точки труб и каркаса КУ-02.</p>
 <div id="linked" hidden>
 <h3>Скан рабочей станции</h3>
 <p id="linkedName"></p>
-<details id="translation"><summary>Сдвиг скана к проекту, мм</summary>
-<p>Координаты проекта = координаты скана + сдвиг. Оси должны быть параллельны.</p>
+<details id="translation"><summary>Привязка скана к проекту</summary>
+<p>Поворот вокруг начала сцены скана, затем сдвиг XYZ в мм. Проверьте совмещение кнопкой «Наложить».</p>
+<label>Угол Z, °<input id="yaw" type="number" step="any" value="0"></label>
+<p id="pivot"></p>
 <label>X<input id="dx" type="number" step="any" value="0"></label>
 <label>Y<input id="dy" type="number" step="any" value="0"></label>
 <label>Z<input id="dz" type="number" step="any" value="0"></label>
@@ -84,11 +93,16 @@
 <div class="row"><button id="overlayScan">Наложить</button><button id="inspectScan">Сверить трубы</button></div>
 <p id="linkedStatus" role="status"></p></div>
 <h3>Допуск и отчёт</h3>
-<p>Только прямые горизонтальные трубы. Координаты скана и плана должны совпадать. Файл XYZ в метрах, три столбца через пробел.</p>
+<p>Отдельный XYZ загружается в координатах проекта. Три столбца в метрах через пробел.</p>
 <label>Допуск, мм<input id="tolerance" type="number" min="0" step="any" value="20"></label>
 <p>20 мм — учебное значение. Введите допуск по вашему ТЗ.</p>
-<button id="scan">Загрузить XYZ</button> <button id="example">Тестовый скан</button>
-<p><a id="exampleLink" href="./rack.xyz" download>Скачать тестовый XYZ</a></p>
+<details><summary>Только горизонтальные трубы</summary><button id="scan">Загрузить XYZ</button> <button id="example">Тестовый скан</button>
+<p><a id="exampleLink" href="./rack.xyz" download>Скачать тестовый XYZ</a></p></details>
+<section id="fusionPanel" hidden>
+<div id="fusionCounts" role="status"></div>
+<label>В списке<select id="fusionFilter"><option value="all">Все оси</option><option value="bad">Превышения</option><option value="unknown">Нет оценки</option><option value="accepted">Принятые</option></select></label>
+<button id="resetFusion">Вернуть проект</button>
+</section>
 <div id="report"></div>
 </div>
 </aside>

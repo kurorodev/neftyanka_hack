@@ -98,6 +98,12 @@ OBJECT_RGB = {
 
 
 def appearance(o):
+    if "drawingScanCheck" in o:
+        check = o["drawingScanCheck"]
+        key = "applied" if check["accepted"] else check["state"]
+        return key, {"applied": (.14,.59,.93), "within-tolerance": (.10,.65,.52),
+                     "outside-tolerance": (.87,.29,.21), "insufficient": (.53,.57,.62),
+                     "design-only": (.41,.48,.56)}[key]
     if o["type"] == "layout":
         return o["role"], LAYOUT_RGB[o["role"]]
     key = "draft" if o.get("method") == "frame-inference" else o["type"]
@@ -155,7 +161,7 @@ def build(scene, objects):
         def prop(key, cls, value):
             props.append(make("IfcPropertySingleValue", Name=key, NominalValue=make(cls, value)))
         design = o.get("method") == "drawing"
-        prop("Status", "IfcLabel", "Reviewed transverse pipe shift" if "shiftMM" in o else
+        prop("Status", "IfcLabel", "Reviewed transverse shift" if "shiftMM" in o else
              "Design model - verify dimensions" if design else "Inferred - verify on site" if o.get("inferred") else
              "Reference mesh only" if kind=="reference" else "Unverified scan candidate")
         prop("Method", "IfcLabel", o["method"])
@@ -164,6 +170,18 @@ def build(scene, objects):
         if design:
             prop("DrawingLayer", "IfcLabel", o["layer"])
             prop("ParameterSource", "IfcText", o["source"])
+            if "drawingScanCheck" in o:
+                check = o["drawingScanCheck"]
+                prop("ScanSource", "IfcText", scene["scanSource"])
+                prop("ScanStatus", "IfcLabel", check["state"])
+                prop("ShiftApplied", "IfcBoolean", check["accepted"])
+                prop("Tolerance", "IfcLengthMeasure", check["toleranceMM"]/1000)
+                if check.get("valid"):
+                    prop("SupportPoints", "IfcInteger", check["count"])
+                    prop("FitResidual", "IfcLengthMeasure", check["residual"]/1000)
+                    prop("AxisDeviation", "IfcLengthMeasure", check["mm"]/1000)
+                    for key, value in zip("XYZ", check["shift"]):
+                        prop("MeasuredShift"+key, "IfcLengthMeasure", value/1000)
         elif o.get("inferred"):
             prop("Inferred", "IfcBoolean", True)
             prop("AnchorIDs", "IfcText", ", ".join(map(str,o["templateIds"])))

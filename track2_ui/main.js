@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const station=window.parent!==window&&location.pathname==='/drawing/'?window.parent.station:null;
 if(station){
  document.body.classList.add('workstation');
- $('backScan').hidden=$('linked').hidden=false;
+ $('backScan').hidden=$('linked').hidden=$('fuseScan').hidden=false;
  $('trackLabel').hidden=true;
  $('backScan').onclick=()=>station.close();
 }
@@ -24,10 +24,10 @@ async function request(path,data){
 async function run(action){
  if(busy)return;
  busy=true;
- $('workspace').parentElement.inert=true;
+ document.querySelector('main').inert=true;
  document.querySelector('header').inert=true;
  try{await action()}catch(e){status(e.message,true)}
- finally{busy=false;$('workspace').parentElement.inert=false;document.querySelector('header').inert=false}
+ finally{busy=false;document.querySelector('main').inert=false;document.querySelector('header').inert=false}
 }
 function save(blob,name){
  const link=document.createElement('a');
@@ -108,6 +108,7 @@ async function load(file,page=0,large=true){
  const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
  elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
+ $('fuseDemo').hidden=$('demoHint').hidden=!platform;
  $('exampleLink').href=platform?'./KU02.xyz':'./rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
  $('projection').value='iso';
@@ -323,6 +324,8 @@ function svg(tag,attrs){
 }
 function color(i){
  const e=doc.elements[i],row=report?.byId.get(i+1);
+ if(report?.fusion&&report.accepted.has(i+1))return '#2496ed';
+ if(report?.fusion&&!row)return '#687a8f';
  if(row)return !row.valid?'#87929e':row.mm>+$('tolerance').value?'#df4935':'#19a785';
  return colors[e.kind]||'#b7c3ca';
 }
@@ -609,7 +612,9 @@ function renderModel(reset){
   const cloud=new T.Points(geometry,new T.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,transparent:true,opacity:.65}));
   cloud.raycast=()=>{};group.add(cloud);
  }
- document.querySelector('.overlay strong').textContent=report?.accepted.size?'3D · С поправками':'3D · Проект';
+ $('fusionLegend').hidden=!report?.fusion;
+ $('typeLegend').hidden=!!report?.fusion;
+ document.querySelector('.overlay strong').textContent=report?.fusion?'3D · Проект + скан':report?.accepted.size?'3D · С поправками':'3D · Проект';
  $('counts').textContent=scale?count+' эл. · трубы '+(length/1000).toFixed(2)+' м':'Укажите масштаб';
  const total=doc.elements.filter(e=>e.kind).length;
  $('export').disabled=!scale||!total;
@@ -854,9 +859,15 @@ $('export').onclick=()=>run(async()=>{
   dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
   checks:Object.fromEntries(audit(doc))};
  if(report?.linked)data.review.scan={...report.linked,comparison:!report.overlayOnly,toleranceMM:+$('tolerance').value,rows:report.rows};
- if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
- const archive=await request('/export',JSON.stringify(data));
- save(archive,'Track2-Design.zip');status(report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, CSV, геометрия и контроль JSON');
+ if(report?.fusion){
+  data.fusion={xyz:report.xyz,name:report.name,toleranceMM:+$('tolerance').value,accepted:[...report.accepted]};
+  data.review.scan={...report.linked,name:report.name,comparison:true,toleranceMM:data.fusion.toleranceMM,
+                    rows:report.rows,accepted:data.fusion.accepted};
+ }else if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
+ const body=JSON.stringify(data);
+ if(new Blob([body]).size>16777216)throw Error('Для экспорта выберите меньший участок. Проект и отчёт превышают 16 МиБ.');
+ const archive=await request('/export',body);
+ save(archive,'Track2-Design.zip');status(report?.fusion?'ZIP · design.ifc и fusion.ifc с отметками сверки, CSV и JSON':report?.accepted.size?'ZIP · исходный и уточнённый IFC, исходная ведомость и JSON':'ZIP · проектная модель IFC4, CSV, геометрия и контроль JSON');
 });
 let linkedId=null;
 function syncStation(){
@@ -864,45 +875,66 @@ function syncStation(){
  const scan=station.scan();
  if(linkedId!==scan?.id){
   if(report?.linked){report=null;if(doc)refresh(true)}
-  for(const key of ['dx','dy','dz'])$(key).value=0;
+  for(const key of ['dx','dy','dz','yaw'])$(key).value=0;
   linkedId=scan?.id;
  }
  $('linkedName').textContent=scan?scan.name+' · '+(scan.points.length/3).toLocaleString('ru-RU')+' точек в сцене':'Откройте скан в рабочей станции и дождитесь обработки.';
- $('overlayScan').disabled=$('inspectScan').disabled=!scan;
+ $('pivot').textContent=scan?'Начало сцены, м · '+scan.origin.join(' / '):'';
+ $('fuseScan').disabled=$('overlayScan').disabled=$('inspectScan').disabled=!scan;
 }
 function offsets(){return ['dx','dy','dz'].map(id=>$(id).valueAsNumber)}
 function overlay(){
  payload();
  const scan=station.scan();
- const {points,source}=sampleScan(scan,offsets(),120000);
+ const {points,source}=sampleScan(scan,offsets(),120000,$('yaw').valueAsNumber);
  report={rows:[],points,showPoints:true,accepted:new Set(),byId:new Map(),name:scan.name,linked:source,overlayOnly:true};
  layout('model');refresh(true);status('Скан наложен на проект. Проверьте совмещение по общим ориентирам.');
 }
 $('overlayScan').onclick=()=>run(overlay);
-$('inspectScan').onclick=()=>run(async()=>{
+$('inspectScan').onclick=()=>run(()=>checkStation(false));
+$('fuseScan').onclick=()=>run(()=>checkStation(true));
+async function checkStation(fusion){
  const pipes=payload().elements.filter(e=>e.kind==='pipe');
  const n=pipes.filter(e=>e.b&&!e.rise).length;
- if(!n)throw Error('Сверка доступна для прямых горизонтальных труб.');
- const {points,source}=sampleScan(station.scan(),offsets(),Math.min(200000,Math.floor(30000000/pipes.length)));
+ if(!fusion&&!n)throw Error('Сверка доступна для прямых горизонтальных труб.');
+ const limit=fusion?200000:Math.min(200000,Math.floor(30000000/pipes.length));
+ const {points,source}=sampleScan(station.scan(),offsets(),limit,$('yaw').valueAsNumber);
  const xyz=points.map(row=>row.map(v=>v.toFixed(6)).join(' ')).join('\n');
  const file=new File([xyz],source.name);
- await compare(file,source);
+ await compare(file,source,fusion);
  layout('model');
-});
-for(const key of ['dx','dy','dz'])$(key).oninput=()=>{
- if(report?.linked){report=null;refresh(true);status('Сдвиг изменён. Повторите наложение или сверку.')}
+}
+for(const key of ['dx','dy','dz','yaw'])$(key).oninput=()=>{
+ if(report?.linked){report=null;refresh(true);status('Привязка изменена. Повторите наложение или сверку.')}
 };
 window.addEventListener('stationchange',syncStation);
 syncStation();
-async function compare(file,linked=null){
+$('fuseFile').onclick=()=>$('fusionFile').click();
+$('fusionFile').onchange=e=>{
+ const file=e.target.files[0];e.target.value='';
+ if(file)run(()=>compare(file,null,true));
+};
+$('fuseDemo').onclick=()=>run(async()=>{
+ const response=await fetch('./KU02-frame.xyz');
+ if(!response.ok)throw Error('Не удалось открыть учебное облако.');
+ await compare(new File([await response.blob()],'КУ-02 · синтетический скан.xyz'),null,true);
+});
+$('fusionFilter').onchange=()=>showReport();
+$('resetFusion').onclick=()=>{report=null;selected=-1;refresh(true);status('Исходная геометрия проекта восстановлена')};
+async function compare(file,linked=null,fusion=false){
  const data=payload();
  if(file.size>15000000)throw Error('Для сверки выберите XYZ до 15 МБ.');
  status('Сверка поперечных сечений…');
  data.xyz=await file.text();
- const {rows,points}=await request('/compare',JSON.stringify(data));
- if(linked&&(station.scan()?.id!==linked.id||offsets().some((v,i)=>v!==linked.offsetMM[i])))throw Error('Скан или сдвиг изменился. Повторите сверку.');
- report={linked,rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
- selected=-1;refresh();status('Сверка завершена · выберите строку для подсветки трубы');
+ const body=JSON.stringify(data);
+ if(new Blob([body]).size>16777216)throw Error('План и точки превышают 16 МиБ. Выберите меньший участок.');
+ const {rows,points}=await request(fusion?'/fusion':'/compare',body);
+ if(linked&&(station.scan()?.id!==linked.id||$('yaw').valueAsNumber!==linked.yawDegrees||offsets().some((v,i)=>v!==linked.offsetMM[i])))throw Error('Скан или сдвиг изменился. Повторите сверку.');
+ report={linked,fusion,xyz:fusion?data.xyz:null,rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
+ selected=-1;$('fusionFilter').value='all';
+ if(fusion){layout('model');$('isolate').checked=false}
+ refresh();status('Сверка завершена · выберите строку для подсветки элемента');
+ if(fusion)$('fusionPanel').scrollIntoView({block:'center'});
 }
 $('example').onclick=()=>run(async()=>compare(await (await fetch($('exampleLink').href)).blob()));
 $('scan').onclick=()=>$('cloud').click();
@@ -914,42 +946,58 @@ $('tolerance').onchange=()=>{
 function showReport(){
  const container=$('report');container.replaceChildren();
  $('linkedStatus').textContent=report?.linked?'Использовано '+report.linked.used.toLocaleString('ru-RU')+' из '+report.linked.total.toLocaleString('ru-RU')+' точек сцены. Сдвиг XYZ, мм · '+report.linked.offsetMM.join(' / '):'';
+ $('fusionPanel').hidden=!report?.fusion;
  if(!report)return;
  const tol=+$('tolerance').value;
- if(report.linked&&!report.overlayOnly){
+ if(report.fusion){
+  const valid=report.rows.filter(r=>r.valid);
+  const bad=valid.filter(r=>r.mm>tol).length;
+  const design=doc.elements.filter(e=>e.kind).length-report.rows.length;
+  const counts={'В допуске':valid.length-bad,'Превышения':bad,'Нет оценки':report.rows.length-valid.length,
+                'По проекту':design,'Принято':report.accepted.size};
+  $('fusionCounts').replaceChildren(...Object.entries(counts).map(([key,value])=>{
+   const cell=document.createElement('span'),number=document.createElement('b');
+   number.textContent=value;cell.append(key,number);return cell;
+  }));
+ }else if(report.linked&&!report.overlayOnly){
   const valid=report.rows.filter(r=>r.valid);
   const count=valid.filter(r=>r.mm>tol).length;
   $('linkedStatus').textContent='Оценено труб '+valid.length+' из '+report.rows.length+' · превышений '+count+'. '+$('linkedStatus').textContent;
  }
  const intro=document.createElement('p');
- intro.textContent=report.name+' · поперечное смещение оси. Зелёный — в допуске, красный — превышение, серый — нет оценки. Выбранная труба выделена голубым.';
+ intro.textContent=report.fusion?report.name+' · отклонения от проекта до поправок. Синим показаны принятые смещения.':report.name+' · поперечное смещение оси. Зелёный — в допуске, красный — превышение, серый — нет оценки. Выбранная труба выделена голубым.';
  const toggle=document.createElement('button');
  toggle.textContent=report.showPoints?'Скрыть облако':'Показать облако';
  toggle.onclick=()=>{report.showPoints=!report.showPoints;refresh(true)};
  if(report.overlayOnly){container.append(toggle);return}
  container.append(toggle,intro);
- const csv=[['Труба','ΔX, мм','ΔY, мм','ΔZ, мм','Смещение, мм','Допуск, мм','Точки','Медиана невязки, мм','Результат','Поправка принята']];
- for(const r of report.rows){
+ const csv=[['Элемент','ΔX, мм','ΔY, мм','ΔZ, мм','Смещение, мм','Допуск, мм','Точки','Медиана невязки, мм','Результат','Поправка принята']];
+ const rows=report.fusion?[...report.rows].sort((a,b)=>(b.mm??-1)-(a.mm??-1)):report.rows;
+ for(const r of rows){
+  const filter=$('fusionFilter').value;
+  const visible=!report.fusion||filter==='all'||(filter==='bad'&&r.valid&&r.mm>tol)||
+   (filter==='accepted'&&report.accepted.has(r.id))||(filter==='unknown'&&!r.valid);
+  const title=(names[r.kind]||'Труба')+' № '+r.id;
   const button=document.createElement('button'),small=document.createElement('small');
-  const label=!r.valid?'Недостаточно данных':r.mm>tol?'Превышение':'В допуске';
+  const label=r.reason==='shared-points'?'Общие точки нескольких осей':!r.valid?'Недостаточно данных':r.mm>tol?'Превышение':'В допуске';
   button.className='result '+(!r.valid?'':r.mm>tol?'bad':'good');
-  button.textContent='№ '+r.id+' · '+label+(r.valid?' · '+r.mm.toFixed(1)+' мм':'');
+  button.textContent=title+' · '+label+(r.valid?' · '+r.mm.toFixed(1)+' мм':'');
   if(r.valid){
-   small.textContent='ΔZ '+r.shift[2].toFixed(1)+' мм · точек '+r.count+' · невязка '+r.residual.toFixed(1)+' мм';
+   small.textContent='ΔXYZ '+r.shift.map(x=>Number(x.toFixed(1))).join(' / ')+' мм · точек '+r.count+' · невязка '+r.residual.toFixed(1)+' мм';
    button.append(small);
   }
   button.onclick=()=>select(r.id-1);
-  container.append(button);
-  if(r.valid){
+  if(visible)container.append(button);
+  if(visible&&r.valid){
    const label=document.createElement('label'),tick=document.createElement('input');
    tick.type='checkbox';tick.checked=report.accepted.has(r.id);
    tick.onchange=()=>{
     if(tick.checked)report.accepted.add(r.id);else report.accepted.delete(r.id);
-    refresh();status('Поправок принято · '+report.accepted.size+' · экспорт сохранит исходный проект');
+    refresh();status('Поправок принято · '+report.accepted.size+(report.fusion?' · изменения попадут в fusion.ifc':' · экспорт сохранит исходный проект'));
    };
    label.textContent='Принять смещение № '+r.id;label.append(tick);container.append(label);
   }
-  csv.push([r.id,...(r.valid?r.shift.map(x=>x.toFixed(2)):['','','']),r.mm?.toFixed(2)??'',tol,r.count,r.residual?.toFixed(2)??'',label,report.accepted.has(r.id)?'Да':'Нет']);
+  csv.push([title,...(r.valid?r.shift.map(x=>x.toFixed(2)):['','','']),r.mm?.toFixed(2)??'',tol,r.count,r.residual?.toFixed(2)??'',label,report.accepted.has(r.id)?'Да':'Нет']);
  }
  const saveReport=document.createElement('button');saveReport.textContent='Акт сверки · CSV ↓';
  saveReport.onclick=()=>save(new Blob(['\ufeff'+csv.map(row=>row.join(';')).join('\r\n')],{type:'text/csv'}),'Track2-Check.csv');

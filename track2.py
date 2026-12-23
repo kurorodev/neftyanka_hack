@@ -234,6 +234,34 @@ def adjust(scene, changes):
     return result
 
 
+def fused_scene(scene, options):
+    """Repeat the fit on export. Only explicitly selected, reproducible shifts may move objects."""
+    from scan_fusion import compare_model
+    result = copy.deepcopy(scene)
+    cloud = np.loadtxt(io.StringIO(options["xyz"]), usecols=(0, 1, 2), ndmin=2)
+    rows = compare_model(scene, cloud)
+    tolerance = number(options["toleranceMM"], 0)
+    accepted = set(options["accepted"])
+    if (any(type(i) is not int for i in accepted)
+            or not accepted <= {r["id"] for r in rows if r["valid"]}):
+        raise ValueError("Нельзя принять поправку без устойчивой оценки по скану.")
+    index = {r["id"]: r for r in rows}
+    result["scanSource"] = str(options["name"])[:240]
+    for o in result["objects"]:
+        row = index.get(o["id"])
+        state = "design-only"
+        if row:
+            state = "insufficient"
+            if row["valid"]:
+                state = "outside-tolerance" if row["mm"] > tolerance else "within-tolerance"
+        applied = o["id"] in accepted
+        o["drawingScanCheck"] = dict(row or {}, state=state, accepted=applied, toleranceMM=tolerance)
+        if applied:
+            o["shiftMM"] = row["shift"]
+            o["center"] = (np.array(o["center"])+np.array(row["shift"])/1000).tolist()
+    return result
+
+
 def bundle(plan):
     from ifc_export import export
     scene = model(plan)
@@ -256,7 +284,13 @@ def bundle(plan):
         target = Path(tmp) / "design.ifc"
         export(scene, target)
         z.write(target, target.name)
-        if plan.get("changes"):
+        if plan.get("fusion"):
+            fused = fused_scene(scene, plan["fusion"])
+            target = Path(tmp) / "fusion.ifc"
+            export(fused, target)
+            z.write(target, target.name)
+            z.writestr("fusion.json", json.dumps(fused, ensure_ascii=False, indent=2))
+        elif plan.get("changes"):
             reviewed = adjust(scene, plan["changes"])
             target = Path(tmp) / "reviewed.ifc"
             export(reviewed, target)
@@ -307,43 +341,23 @@ def platform_cloud():
     return out.getvalue().encode()
 
 
+def fusion_example():
+    from scan_fusion import sample_frame
+    scene = model(drawing((UI.parent / "drawings" / "KU02.dxf").read_bytes()))
+    out = io.StringIO()
+    np.savetxt(out, sample_frame(scene), fmt="%.5f")
+    return platform_cloud()+out.getvalue().encode()
+
+
 def compare(scene, cloud):
     """Fixed-radius transverse fit for straight pipes in a shared coordinate frame."""
-    from scipy.optimize import least_squares
+    from scan_fusion import fit_pipe
     if cloud.ndim != 2 or cloud.shape[1] != 3 or not np.isfinite(cloud).all() or len(cloud) < 30:
         raise ValueError("Нужны строки X Y Z в метрах, разделённые пробелами.")
     if len(cloud) > 400000 or len(cloud)*sum(o["type"]=="pipe" for o in scene["objects"]) > 30000000:
         raise ValueError("Выделите меньший участок для сверки.")
-    results = []
-    for o in scene["objects"]:
-        if o["type"] != "pipe" or abs(o["axis"][2]) > 1e-8:
-            continue
-        axis = np.array(o["axis"])
-        side = np.cross([0, 0, 1], axis)
-        delta = cloud-o["center"]
-        along = delta@axis
-        section = np.column_stack([delta@side, delta[:, 2]])
-        r = o["radius"]
-        zone = (abs(along) < o["length"]*.48) & (abs(np.linalg.norm(section, axis=1)-r) < min(.15, r*.8))
-        points = section[zone]
-        row = dict(id=o["id"], count=len(points), valid=False)
-        results.append(row)
-        if len(points) < 40:
-            continue
-        def residual(offset):
-            return np.linalg.norm(points-offset, axis=1)-r
-        fit = least_squares(residual, [0., 0.], loss="soft_l1", f_scale=.004, max_nfev=40)
-        good = abs(fit.fun) < .01
-        if not fit.success or good.sum() < max(40, len(points)*.6):
-            continue
-        u, v = (points[good]-fit.x).T
-        sectors = np.floor((np.arctan2(v, u)+np.pi)*6/np.pi).astype(int) % 12
-        bins = np.floor((along[zone][good]/o["length"]+.5)*10)
-        if len(set(sectors)) < 6 or len(set(bins)) < 6 or np.linalg.norm(fit.x) > min(.15, .8*r):
-            continue
-        shift = (side*fit.x[0]+[0., 0., fit.x[1]])*1000
-        row.update(valid=True, shift=shift.tolist(), mm=float(np.linalg.norm(shift)),
-                   count=int(good.sum()), residual=float(np.median(abs(fit.fun[good]))*1000))
+    results = [fit_pipe(o, cloud) for o in scene["objects"]
+               if o["type"] == "pipe" and abs(o["axis"][2]) <= 1e-8]
     if not results:
         raise ValueError("Сверка доступна для прямых труб. Назначьте на плане оси труб.")
     return results
@@ -384,6 +398,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(file.read_bytes(), "application/pdf" if path.endswith(".pdf") else "application/octet-stream")
         elif path == "/rack.dxf":
             self.send(demo(), "application/octet-stream")
+        elif path == "/KU02-frame.xyz":
+            self.send(fusion_example(), "application/octet-stream")
         elif path == "/KU02.xyz":
             self.send(platform_cloud(), "application/octet-stream")
         elif path == "/rack.xyz":
@@ -410,10 +426,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(pdf_page(raw, int(parse_qs(url.query).get("page", ["0"])[0])))
                 elif url.path == "/export":
                     self.send(bundle(json.loads(raw)), "application/zip")
-                elif url.path == "/compare":
+                elif url.path in ("/compare", "/fusion"):
                     plan = json.loads(raw)
                     cloud = np.loadtxt(io.StringIO(plan["xyz"]), usecols=(0, 1, 2), ndmin=2)
-                    rows = compare(model(plan), cloud)
+                    from scan_fusion import compare_model
+                    check = compare_model if url.path == "/fusion" else compare
+                    rows = check(model(plan), cloud)
                     self.json(dict(rows=rows, points=cloud[::max(1, math.ceil(len(cloud)/25000))].tolist()))
                 else:
                     self.send_error(404)

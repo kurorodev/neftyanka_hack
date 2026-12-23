@@ -82,3 +82,12 @@ test('Workstation restores global metres once, preserves input and bounds the sa
  assert.equal(scan.points[0],1);
  assert.throws(()=>sampleScan(scan,[NaN,0,0],4));
 });
+
+test('Rotation around the scan origin precedes project translation',()=>{
+ const scan={origin:[100,200,30],points:new Float32Array([1,0,2])};
+ const {points,source}=sampleScan(scan,[-100000,-200000,500],10,90);
+ assert.ok(Math.abs(points[0][0])<1e-10);
+ assert.deepEqual(points[0].slice(1),[1,32.5]);
+ assert.equal(source.yawDegrees,90);
+ assert.throws(()=>sampleScan(scan,[0,0,0],10,NaN));
+});

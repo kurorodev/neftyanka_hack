@@ -136,3 +136,18 @@ body.workstation{--line:#414b57;--blue:#ffb357;background:#12161d;color:#edf2f7;
 .workstation summary{cursor:pointer}
 .workstation #backScan{white-space:nowrap;color:#ffb357}
 @media(max-width:800px){.workstation header{height:auto;flex-wrap:wrap;padding:6px}}
+
+#fusionLegend{flex-wrap:wrap;background:#16202dd9;padding:7px 10px;width:fit-content;gap:12px}
+#fusionLegend span:nth-child(1):before{background:#19a785}
+#fusionLegend span:nth-child(2):before{background:#df4935}
+#fusionLegend span:nth-child(3):before{background:#2496ed}
+#fusionLegend span:nth-child(4):before{background:#87929e}
+#fusionLegend span:nth-child(5):before{background:#687a8f}
+#fuseScan{width:100%}
+#fusionPanel{margin:12px 0;padding:12px;background:#728bad1c;border:1px solid var(--line)}
+#fusionCounts{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px}
+#fusionCounts span{display:flex;justify-content:space-between;gap:4px}
+#fusionCounts span:last-child{grid-column:1/-1;border-top:1px solid var(--line);padding-top:6px}
+aside nav button[data-tab=check]{flex:1.22;white-space:nowrap}
+#check summary{cursor:pointer;margin:12px 0}
+#report{margin-top:12px}
