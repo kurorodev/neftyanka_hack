@@ -3626,7 +3626,9 @@ function coverageText(scene){
  const a=scene.run?.architecture,c=scene.run?.ifcCoverage;
  if(!c?.total)return 'Серый рельеф остаётся в просмотрщике.';
  const area=a?.exported?'Плоские поверхности · '+a.exportedArea.toFixed(2).replace('.',',')+' м². ':'';
- const note=scene.layout?' Макет с допущениями — отдельный IFC в ZIP.':scene.frameDraft?.length?' В эскизе · '+scene.frameDraft.length+' предполагаемых участков каркаса.':'';
+ const note=scene.layout
+  ? (scene.origin?.some(Boolean)?' Макет для nanoCAD в ZIP · result.layout.local.ifc (локальные координаты).':' Макет для nanoCAD в ZIP · result.layout.ifc.')
+  : scene.frameDraft?.length?' В эскизе · '+scene.frameDraft.length+' предполагаемых участков каркаса.':'';
  return area+'В допуске к IFC · '+(100*c.hits/c.total).toFixed(2).replace('.',',')+'% точек выборки.'+note;
 }
 async function importCloud(file,preset='example'){

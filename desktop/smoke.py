@@ -51,8 +51,13 @@ def check(root):
                 assert b"ISO-10303-21;" in archive.read("result.concept.ifc")
             if last["scene"].get("layout"):
                 expected.add("result.layout.ifc")
+                if any(last["scene"]["origin"]):
+                    expected.add("result.layout.local.ifc")
+                    assert b"LOCAL VIEW ONLY" in archive.read("result.layout.local.ifc")
+                assert b"IFCSTYLEDITEM(" in archive.read("result.layout.ifc")
             assert set(archive.namelist()) == expected
             assert b"ISO-10303-21;" in archive.read("result.ifc")
+            assert b"IFCSTYLEDITEM(" in archive.read("result.ifc")
             print("IFC OK,", len(last["scene"]["objects"]), "objects")
         connection.close()
     finally:

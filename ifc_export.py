@@ -82,9 +82,38 @@ def axes(o):
     return z, x
 
 
+# Match the base colours in viewer.html (lighting is viewer-specific).
+LAYOUT_RGB = {
+    "deck": (.68,.76,.82), "landing": (.71,.78,.85), "tread": (.85,.89,.92),
+    "rail": (1.,.73,.19), "post": (1.,.63,.1), "curb": (.97,.56,.11),
+    "girder": (.34,.57,.76), "joist": (.51,.72,.87), "stringer": (.34,.54,.73),
+    "stand": (.51,.64,.76), "shoe": (.74,.81,.86), "support": (.42,.65,.85),
+    "brace": (.62,.76,.87), "base": (.55,.61,.66),
+}
+OBJECT_RGB = {
+    "pipe": (.92,.94,.96), "bend": (.84,.87,.91), "beam": (.62,.75,.86),
+    "column": (.54,.67,.78), "shell": (.65,.72,.79), "draft": (.54,.67,.78),
+    "wall": (.43,.57,.65), "slab": (.51,.59,.66), "reference": (.61,.71,.79),
+}
+
+
+def appearance(o):
+    if o["type"] == "layout":
+        return o["role"], LAYOUT_RGB[o["role"]]
+    key = "draft" if o.get("method") == "frame-inference" else o["type"]
+    return key, OBJECT_RGB.get(key, (.78,.82,.87))
+
+
+def body_items(representations):
+    for rep in representations:
+        if rep.RepresentationIdentifier == "Body":
+            yield from rep.Items
+
+
 def build(scene, objects):
     f = ifc.file(schema="IFC4")
     make = f.create_entity
+    styles = {}
     name = str(scene["name"])
     origin = vector(scene["origin"])
     ns = uuid.uuid5(uuid.NAMESPACE_URL, "ScanBIM/" + name + "/" + str(origin.tolist()))
@@ -311,6 +340,14 @@ def build(scene, objects):
             solid = make("IfcExtrudedAreaSolid", profile, zero, direction([0, 0, 1]), length)
         if not reps:
             reps.append(make("IfcShapeRepresentation", context, "Body", "SweptSolid", [solid]))
+        key, rgb = appearance(o)
+        if key not in styles:
+            colour = make("IfcColourRgb", key, *rgb)
+            shading = make("IfcSurfaceStyleRendering", SurfaceColour=colour,
+                           Transparency=0., DiffuseColour=colour, ReflectanceMethod="NOTDEFINED")
+            styles[key] = make("IfcSurfaceStyle", key, "BOTH", [shading])
+        for item in body_items(reps):
+            make("IfcStyledItem", item, [styles[key]], key)
         shape = make("IfcProductDefinitionShape", Representations=reps)
         element = make(ifc_class(o), GlobalId=guid(kind+"/"+ident), Name=kind+" #"+ident,
                        Tag=ident, ObjectPlacement=place, Representation=shape,
@@ -396,6 +433,9 @@ def verify(path, scene, objects):
         element = index[str(o["id"])]
         if element.is_a() != ifc_class(o):
             raise ValueError(element.Name)
+        for item in body_items(element.Representation.Representations):
+            colour = item.StyledByItem[0].Styles[0].Styles[0].SurfaceColour
+            np.testing.assert_allclose((colour.Red, colour.Green, colour.Blue), appearance(o)[1])
         matrix = ifcopenshell.util.placement.get_local_placement(element.ObjectPlacement)
         z, x = axes(o)
         np.testing.assert_allclose(matrix[:3, 2], z, atol=1e-7)
@@ -489,12 +529,29 @@ def export(scene, path, *, concept=False, layout=False):
                                 method="scan-mesh",surface=scene["surface"]))
     if not objects or len({str(o["id"]) for o in objects}) != len(objects):
         raise ValueError("Expected exportable objects with unique IDs")
-    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-        target = Path(tmp)/"model.ifc"
-        build(scene, objects).write(str(target))
+    model = build(scene, objects)
+    write_verified(model, path, scene, objects)
+    if layout and any(scene["origin"]):
+        # Keep the canonical IFC in survey coordinates. Reuse GUIDs in the view copy.
+        site = model.by_type("IfcSite")[0]
+        site.ObjectPlacement.RelativePlacement.Location.Coordinates = (0., 0., 0.)
+        site.Description = "LOCAL VIEW ONLY. Add XYZ in metres: " + json.dumps(list(scene["origin"]))
+        local = dict(scene, origin=[0., 0., 0.])
+        write_verified(model, path.with_suffix(".local.ifc"), local, objects)
+
+
+def write_verified(model, path, scene, objects):
+    # Create beside the destination to inherit its directory ACL on Windows.
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".ifc", delete=False) as tmp:
+        target = Path(tmp.name)
+    try:
+        model.write(str(target))
         counts = verify(target, scene, objects)
         target.replace(path)
+    finally:
+        target.unlink(missing_ok=True)
     print(path, dict(counts), "IFC4 verified", flush=True)
+
 
 
 if __name__ == "__main__":
