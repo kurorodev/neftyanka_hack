@@ -27,7 +27,7 @@
 <option value="front">Спереди</option><option value="back">Сзади</option>
 <option value="left">Слева</option><option value="right">Справа</option>
 <option value="top">Сверху</option><option value="bottom">Снизу</option></select></div>
-<div class="legend" id="fusionLegend" hidden><span>В допуске</span><span>Превышение</span><span>Принято</span><span>Нет оценки</span><span>По проекту</span></div>
+<div class="legend" id="fusionLegend" hidden><span>В допуске</span><span>Превышение</span><span>Принято</span><span>Нет оценки</span><span>По проекту</span><span id="newLegend" hidden>Из скана</span></div>
 <div class="legend" id="typeLegend"><span>Колонны</span><span>Балки</span><span>Трубы</span></div></section>
 </div>
 </div><aside>
@@ -75,10 +75,13 @@
 <div id="check" hidden>
 <h3>Совместная модель</h3>
 <p>Сверьте оси труб, балок и колонн по точкам. Остальные детали сохранят проектное положение. Примите нужные смещения перед экспортом.</p>
-<button id="fuseScan" class="primary" hidden>Объединить с открытым сканом</button>
+<button id="autoScan" class="primary" hidden>Автопривязка открытого скана</button>
+<button id="fuseScan" hidden>Объединить с открытым сканом</button>
 <div class="row"><button id="fuseFile">Открыть XYZ</button><button id="fuseDemo">Пример КУ-02</button></div>
+<label>Автопривязка файла XYZ<input type="checkbox" id="autoFile"></label>
+<button id="offsetDemo">Пример с поворотом и новой трубой</button>
 <input hidden id="fusionFile" type="file" accept=".xyz,.txt">
-<p id="demoHint">Пример использует синтетические точки труб и каркаса КУ-02.</p>
+<p id="demoHint">Оба примера используют синтетические точки КУ-02. Для автопривязки нужны минимум три горизонтальные оси двух направлений. У новых элементов проверьте сечение и длину.</p>
 <div id="linked" hidden>
 <h3>Скан рабочей станции</h3>
 <p id="linkedName"></p>
@@ -93,13 +96,15 @@
 <div class="row"><button id="overlayScan">Наложить</button><button id="inspectScan">Сверить трубы</button></div>
 <p id="linkedStatus" role="status"></p></div>
 <h3>Допуск и отчёт</h3>
-<p>Отдельный XYZ загружается в координатах проекта. Три столбца в метрах через пробел.</p>
+<p>Без автопривязки укажите XYZ в координатах проекта. Три столбца в метрах через пробел.</p>
 <label>Допуск, мм<input id="tolerance" type="number" min="0" step="any" value="20"></label>
 <p>20 мм — учебное значение. Введите допуск по вашему ТЗ.</p>
 <details><summary>Только горизонтальные трубы</summary><button id="scan">Загрузить XYZ</button> <button id="example">Тестовый скан</button>
 <p><a id="exampleLink" href="./rack.xyz" download>Скачать тестовый XYZ</a></p></details>
 <section id="fusionPanel" hidden>
+<p id="poseInfo" hidden></p>
 <div id="fusionCounts" role="status"></div>
+<div id="newMembers" hidden></div>
 <label>В списке<select id="fusionFilter"><option value="all">Все оси</option><option value="bad">Превышения</option><option value="unknown">Нет оценки</option><option value="accepted">Принятые</option></select></label>
 <button id="resetFusion">Вернуть проект</button>
 </section>

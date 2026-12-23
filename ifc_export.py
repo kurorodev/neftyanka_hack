@@ -98,6 +98,8 @@ OBJECT_RGB = {
 
 
 def appearance(o):
+    if o.get("method") == "scan-addition":
+        return "scan-addition", (.99, .66, .16)
     if "drawingScanCheck" in o:
         check = o["drawingScanCheck"]
         key = "applied" if check["accepted"] else check["state"]
@@ -161,7 +163,8 @@ def build(scene, objects):
         def prop(key, cls, value):
             props.append(make("IfcPropertySingleValue", Name=key, NominalValue=make(cls, value)))
         design = o.get("method") == "drawing"
-        prop("Status", "IfcLabel", "Reviewed transverse shift" if "shiftMM" in o else
+        prop("Status", "IfcLabel", "Added from scan - verify on site" if o["method"] == "scan-addition" else
+             "Reviewed transverse shift" if "shiftMM" in o else
              "Design model - verify dimensions" if design else "Inferred - verify on site" if o.get("inferred") else
              "Reference mesh only" if kind=="reference" else "Unverified scan candidate")
         prop("Method", "IfcLabel", o["method"])
@@ -189,6 +192,9 @@ def build(scene, objects):
         elif kind!="reference":
             prop("SupportPoints", "IfcInteger", int(o["support"]))
             prop("FitResidual", "IfcLengthMeasure", float(o["residual"]))
+        if o["method"] == "scan-addition":
+            prop("ScanSource", "IfcText", o["scanSource"])
+            prop("ScanStatus", "IfcLabel", "scan-only")
         if "tileCheck" in o:
             prop("HeldOutSupport", "IfcInteger", o["tileCheck"]["points"])
             prop("HeldOutMedian", "IfcLengthMeasure", o["tileCheck"]["median"])

@@ -8,7 +8,6 @@ import sys
 
 import numpy as np
 
-from scan_support import coverage, remote
 
 ROOT = Path(__file__).resolve().parent
 KINDS = {"pipe", "beam", "column", "shell"}
@@ -32,10 +31,9 @@ def from_xyz(path, units):
     return reconstruct_local(path.stem, points, origin)
 
 
-def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vote_budget=60000, flange_seeds=None):
+def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vote_budget=60000, flange_seeds=None, *, use_model=True):
     from assembly import narrow_faces, combine
     from columns import trace_columns
-    from generator import load_model, WEIGHTS
     from geometry import frame, pipes
     from profiles import profiles, paired_profiles, overlaps_profile, explained_by_steel
     from scipy.spatial import cKDTree
@@ -53,8 +51,10 @@ def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vot
     faces = list(narrow_faces(xyz, normals, basis, flange_seeds))
     fitted, objects, paired, evidence = [], [], [], {}
     rng = np.random.default_rng(42)
-    model = load_model() if WEIGHTS.is_file() else None
-    from generator import refine
+    model = None
+    if use_model:
+        from generator import load_model, WEIGHTS, refine
+        model = load_model() if WEIGHTS.is_file() else None
     for axis in range(3):
         initial = pipes(xyz, normals, axis, basis, rng, budget=vote_budget)
         extra = pipes(xyz, normals, axis, basis, rng, dense=True)
@@ -131,6 +131,7 @@ def write_html(path, data, points, ifc_path, labels=None, previews=None, patches
 
 
 def main():
+    from scan_support import coverage, remote
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--xyz", type=Path)

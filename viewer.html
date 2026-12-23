@@ -3884,7 +3884,7 @@ if(config.local){
   scan:()=>{
    if(!data||!points?.length||document.body.dataset.import)return null;
    if(!scanIds.has(points))scanIds.set(points,++scanVersion);
-   return {id:scanIds.get(points),name:$('docName').textContent,points,origin:data.origin};
+   return {id:scanIds.get(points),name:$('docName').textContent,points,origin:data.origin,objects:data.objects};
   }
  };
  $('openDrawing').hidden=$('startDrawing').hidden=$('paired').hidden=false;

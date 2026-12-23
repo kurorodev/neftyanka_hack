@@ -72,7 +72,7 @@ test('Project zero from crossing on a PDF and elevation alignment',()=>{
  assert.equal(matchElevation(plan,drawing({a:[2000,4000],b:[6000,4000]}))[0].state,'ready');
 });
 
-import {sampleScan} from './track2_ui/station.mjs';
+import {sampleScan,scanMembers} from './track2_ui/station.mjs';
 test('Workstation restores global metres once, preserves input and bounds the sample',()=>{
  const scan={name:'test',id:1,origin:[12,-10,5],points:new Float32Array([1,2,3,4,5,6,7,8,9,10,11,12])};
  const {points,source}=sampleScan(scan,[500,-250,0],2);
@@ -90,4 +90,16 @@ test('Rotation around the scan origin precedes project translation',()=>{
  assert.deepEqual(points[0].slice(1),[1,32.5]);
  assert.equal(source.yawDegrees,90);
  assert.throws(()=>sampleScan(scan,[0,0,0],10,NaN));
+});
+
+test('Measured members and points share a transform, inferred links are ignored',()=>{
+ const scan={origin:[100,200,30],points:new Float32Array([1,0,2]),objects:[
+  {type:'beam',id:1,profile:'I',basis:[[1,0,0],[0,1,0],[0,0,1]],axis:[0,0,1],center:[1,0,2],length:2,size:[.2,.3,2]},
+  {type:'pipe',id:2,method:'scan-link'},{type:'column',id:3,inferred:true}
+ ]};
+ const {points,source}=sampleScan(scan,[500,0,0],10,90);
+ const members=scanMembers(scan,source);
+ assert.equal(members.length,1);
+ assert.deepEqual(members[0].center,points[0]);
+ assert.ok(Math.abs(members[0].basis[1][0]-1)<1e-8);
 });

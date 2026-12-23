@@ -151,3 +151,11 @@ body.workstation{--line:#414b57;--blue:#ffb357;background:#12161d;color:#edf2f7;
 aside nav button[data-tab=check]{flex:1.22;white-space:nowrap}
 #check summary{cursor:pointer;margin:12px 0}
 #report{margin-top:12px}
+
+#autoScan,#offsetDemo{width:100%;margin-bottom:8px}
+#autoFile,#newMembers input{width:16px;height:16px;flex-shrink:0}
+#fusionLegend #newLegend:before{background:#fca829}
+#newMembers{border-top:1px solid var(--line);margin:10px 0;padding-top:8px;max-height:215px;overflow:auto}
+#newMembers button{width:100%;text-align:left;color:var(--blue);font-size:12px}
+#newMembers label{margin:4px 0 12px}
+#poseInfo{margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line)}

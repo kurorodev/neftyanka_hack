@@ -19,3 +19,25 @@ export function sampleScan(scan,offset,limit,yaw=0){
  }
  return {points,source:{name:scan.name,id:scan.id,origin:scan.origin,offsetMM:offset,yawDegrees:yaw,total,used}};
 }
+
+// Keep only measured members, in the same frame as the points sent to the server.
+export function scanMembers(scan,source){
+ const a=source.yawDegrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ const rotate=([x,y,z])=>[c*x-s*y,s*x+c*y,z];
+ const members=[];
+ for(const o of scan.objects||[]){
+  if(!['pipe','beam','column'].includes(o.type)||o.inferred||
+     ['frame-inference','steel-gap','scan-link'].includes(o.method))continue;
+  const center=rotate(o.center).map((v,i)=>v+source.origin[i]+source.offsetMM[i]/1000);
+  const item={id:o.id,type:o.type,center,axis:rotate(o.axis),length:o.length};
+  if(o.type==='pipe')item.radius=o.radius;
+  else{
+   if(o.profile!=='I'||!o.basis)continue;
+   item.size=o.size;
+   const columns=[0,1,2].map(j=>rotate(o.basis.map(row=>row[j])));
+   item.basis=[0,1,2].map(i=>columns.map(col=>col[i]));
+  }
+  members.push(item);
+ }
+ return members.sort((a,b)=>b.length-a.length).slice(0,300);
+}

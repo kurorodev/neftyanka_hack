@@ -236,10 +236,21 @@ def adjust(scene, changes):
 
 def fused_scene(scene, options):
     """Repeat the fit on export. Only explicitly selected, reproducible shifts may move objects."""
-    from scan_fusion import compare_model
+    from fusion_match import evaluate
     result = copy.deepcopy(scene)
     cloud = np.loadtxt(io.StringIO(options["xyz"]), usecols=(0, 1, 2), ndmin=2)
-    rows = compare_model(scene, cloud)
+    if options.get("auto") or options.get("additions"):
+        cloud, rows, alignment, candidates = evaluate(scene, cloud, options)
+        wanted = options.get("additions", [])
+        added = [o for o in candidates if o["id"] in wanted]
+        if len(added) != len(wanted):
+            raise ValueError("Новый элемент не подтверждён. Повторите сверку.")
+        if alignment:
+            result["alignment"] = alignment
+    else:
+        from scan_fusion import compare_model
+        rows = compare_model(scene, cloud)
+        added = []
     tolerance = number(options["toleranceMM"], 0)
     accepted = set(options["accepted"])
     if (any(type(i) is not int for i in accepted)
@@ -259,6 +270,9 @@ def fused_scene(scene, options):
         if applied:
             o["shiftMM"] = row["shift"]
             o["center"] = (np.array(o["center"])+np.array(row["shift"])/1000).tolist()
+    for o in added:
+        o["scanSource"] = result["scanSource"]
+    result["objects"].extend(added)
     return result
 
 
@@ -349,6 +363,18 @@ def fusion_example():
     return platform_cloud()+out.getvalue().encode()
 
 
+def registration_example():
+    """Synthetic additional cylinder, scanner yaw and survey displacement for a blind fit."""
+    from fusion_match import rotation
+    points = np.loadtxt(io.BytesIO(fusion_example()))
+    t, a = np.meshgrid(np.linspace(1., 6., 120), np.arange(32)*np.pi/16)
+    extra = np.column_stack([11.6+.125*np.cos(a.ravel()), t.ravel(), 5.3+.125*np.sin(a.ravel())])
+    extra += np.random.default_rng(59).normal(0., .001, extra.shape)
+    out = io.StringIO()
+    np.savetxt(out, np.vstack([points, extra])@rotation(23).T+[8475., 5087., 27.], fmt="%.6f")
+    return out.getvalue().encode()
+
+
 def compare(scene, cloud):
     """Fixed-radius transverse fit for straight pipes in a shared coordinate frame."""
     from scan_fusion import fit_pipe
@@ -398,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(file.read_bytes(), "application/pdf" if path.endswith(".pdf") else "application/octet-stream")
         elif path == "/rack.dxf":
             self.send(demo(), "application/octet-stream")
+        elif path == "/KU02-offset.xyz":
+            self.send(registration_example(), "application/octet-stream")
         elif path == "/KU02-frame.xyz":
             self.send(fusion_example(), "application/octet-stream")
         elif path == "/KU02.xyz":
@@ -429,10 +457,14 @@ class Handler(BaseHTTPRequestHandler):
                 elif url.path in ("/compare", "/fusion"):
                     plan = json.loads(raw)
                     cloud = np.loadtxt(io.StringIO(plan["xyz"]), usecols=(0, 1, 2), ndmin=2)
-                    from scan_fusion import compare_model
-                    check = compare_model if url.path == "/fusion" else compare
-                    rows = check(model(plan), cloud)
-                    self.json(dict(rows=rows, points=cloud[::max(1, math.ceil(len(cloud)/25000))].tolist()))
+                    if url.path == "/fusion":
+                        from fusion_match import evaluate
+                        cloud, rows, alignment, candidates = evaluate(model(plan), cloud, plan)
+                    else:
+                        rows = compare(model(plan), cloud)
+                        alignment, candidates = None, []
+                    self.json(dict(rows=rows, alignment=alignment, candidates=candidates,
+                                   points=cloud[::max(1, math.ceil(len(cloud)/25000))].tolist()))
                 else:
                     self.send_error(404)
         except (ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:

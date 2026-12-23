@@ -1,4 +1,4 @@
-import {sampleScan} from './station.mjs';
+import {sampleScan,scanMembers} from './station.mjs';
 import {audit,dimensionChecks,matchElevation,pipeEnds,projectPoint,snapOrigin,changedFrame} from './review.mjs';
 import * as T from 'three';
 import {OrbitControls} from './orbit.js';
@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const station=window.parent!==window&&location.pathname==='/drawing/'?window.parent.station:null;
 if(station){
  document.body.classList.add('workstation');
- $('backScan').hidden=$('linked').hidden=$('fuseScan').hidden=false;
+ $('backScan').hidden=$('linked').hidden=$('autoScan').hidden=$('fuseScan').hidden=false;
  $('trackLabel').hidden=true;
  $('backScan').onclick=()=>station.close();
 }
@@ -108,7 +108,7 @@ async function load(file,page=0,large=true){
  const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
  elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
- $('fuseDemo').hidden=$('demoHint').hidden=!platform;
+ $('fuseDemo').hidden=$('offsetDemo').hidden=$('demoHint').hidden=!platform;
  $('exampleLink').href=platform?'./KU02.xyz':'./rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
  $('projection').value='iso';
@@ -296,6 +296,7 @@ $('layer').onclick=()=>{
  refresh(true);
 };
 function select(i){
+ if(report)report.focus=null;
  selected=i;
  if(doc.floors)$('floor').value=doc.elements[i].floor;
  inspect();paint();renderModel(false)
@@ -606,8 +607,32 @@ function renderModel(reset){
    }
   }
  });
+ const world=([x,y,z])=>new T.Vector3(x*1000-(origin[0]-(doc.zero?.[0]||0))*scale,y*1000-(origin[1]-(doc.zero?.[1]||0))*scale,z*1000);
+ $('newLegend').hidden=!report?.candidates?.length;
+ if(report?.fusion&&!$('isolate').checked)for(const o of report.candidates){
+  const added=report.additions.has(o.id),active=report.focus===o.id;
+  const mesh=geometry=>{
+   const material=new T.MeshStandardMaterial({color:active?0x42ceff:0xfca829,
+     transparent:!added,opacity:added?1:.6,wireframe:!added&&!active});
+   const item=new T.Mesh(geometry,material);
+   item.position.copy(world(o.center));item.userData.candidate=o.id;group.add(item);return item;
+  };
+  if(o.type==='pipe'){
+   mesh(new T.CylinderGeometry(o.radius*1000,o.radius*1000,o.length*1000,24))
+    .quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(...o.axis));
+  }else{
+   const [u,v,w]=[0,1,2].map(i=>new T.Vector3(...o.basis.map(row=>row[i])));
+   const basis=new T.Matrix4().makeBasis(u,v,w);
+   const [width,spacing,len]=o.size.map(x=>x*1000);
+   for(const [a,b,y] of [[width,10,spacing/2],[width,10,-spacing/2],[10,spacing-10,0]]){
+    const part=mesh(new T.BoxGeometry(a,b,len));
+    part.quaternion.setFromRotationMatrix(basis);part.position.addScaledVector(v,y);
+   }
+  }
+  if(added){count++;if(o.type==='pipe')length+=o.length*1000}
+ }
  if(report?.showPoints){
-  const vertices=report.points.map(([x,y,z])=>new T.Vector3(x*1000-(origin[0]-(doc.zero?.[0]||0))*scale,y*1000-(origin[1]-(doc.zero?.[1]||0))*scale,z*1000));
+  const vertices=report.points.map(world);
   const geometry=new T.BufferGeometry().setFromPoints(vertices);
   const cloud=new T.Points(geometry,new T.PointsMaterial({color:0xffffff,size:1.6,sizeAttenuation:false,transparent:true,opacity:.65}));
   cloud.raycast=()=>{};group.add(cloud);
@@ -627,7 +652,8 @@ renderer.domElement.addEventListener('pointerup',e=>{
  if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>4)return;
  const rect=renderer.domElement.getBoundingClientRect(),ray=new T.Raycaster();
  ray.setFromCamera({x:2*(e.clientX-rect.x)/rect.width-1,y:1-2*(e.clientY-rect.y)/rect.height},camera);
- const hit=ray.intersectObjects(group.children)[0];if(hit)select(hit.object.userData.index);
+ const hit=ray.intersectObjects(group.children)[0];if(hit?.object.userData.candidate)focusCandidate(hit.object.userData.candidate);
+ else if(hit)select(hit.object.userData.index);
 });
 $('showNotes').onchange=paint;
 $('reviewLink').onclick=()=>activate('review');
@@ -860,9 +886,10 @@ $('export').onclick=()=>run(async()=>{
   checks:Object.fromEntries(audit(doc))};
  if(report?.linked)data.review.scan={...report.linked,comparison:!report.overlayOnly,toleranceMM:+$('tolerance').value,rows:report.rows};
  if(report?.fusion){
-  data.fusion={xyz:report.xyz,name:report.name,toleranceMM:+$('tolerance').value,accepted:[...report.accepted]};
+  data.fusion={...report.options,additions:[...report.additions],xyz:report.xyz,name:report.name,toleranceMM:+$('tolerance').value,accepted:[...report.accepted]};
   data.review.scan={...report.linked,name:report.name,comparison:true,toleranceMM:data.fusion.toleranceMM,
-                    rows:report.rows,accepted:data.fusion.accepted};
+                    rows:report.rows,accepted:data.fusion.accepted,alignment:report.alignment,
+                    candidates:report.candidates,additions:data.fusion.additions};
  }else if(report)data.changes=Object.fromEntries([...report.accepted].map(id=>[id,report.byId.get(id).shift]));
  const body=JSON.stringify(data);
  if(new Blob([body]).size>16777216)throw Error('Для экспорта выберите меньший участок. Проект и отчёт превышают 16 МиБ.');
@@ -880,7 +907,7 @@ function syncStation(){
  }
  $('linkedName').textContent=scan?scan.name+' · '+(scan.points.length/3).toLocaleString('ru-RU')+' точек в сцене':'Откройте скан в рабочей станции и дождитесь обработки.';
  $('pivot').textContent=scan?'Начало сцены, м · '+scan.origin.join(' / '):'';
- $('fuseScan').disabled=$('overlayScan').disabled=$('inspectScan').disabled=!scan;
+ $('autoScan').disabled=$('fuseScan').disabled=$('overlayScan').disabled=$('inspectScan').disabled=!scan;
 }
 function offsets(){return ['dx','dy','dz'].map(id=>$(id).valueAsNumber)}
 function overlay(){
@@ -893,15 +920,17 @@ function overlay(){
 $('overlayScan').onclick=()=>run(overlay);
 $('inspectScan').onclick=()=>run(()=>checkStation(false));
 $('fuseScan').onclick=()=>run(()=>checkStation(true));
-async function checkStation(fusion){
+$('autoScan').onclick=()=>run(()=>checkStation(true,true));
+async function checkStation(fusion,auto=false){
  const pipes=payload().elements.filter(e=>e.kind==='pipe');
  const n=pipes.filter(e=>e.b&&!e.rise).length;
  if(!fusion&&!n)throw Error('Сверка доступна для прямых горизонтальных труб.');
  const limit=fusion?200000:Math.min(200000,Math.floor(30000000/pipes.length));
- const {points,source}=sampleScan(station.scan(),offsets(),limit,$('yaw').valueAsNumber);
+ const scan=station.scan();
+ const {points,source}=sampleScan(scan,auto?[0,0,0]:offsets(),limit,auto?0:$('yaw').valueAsNumber);
  const xyz=points.map(row=>row.map(v=>v.toFixed(6)).join(' ')).join('\n');
  const file=new File([xyz],source.name);
- await compare(file,source,fusion);
+ await compare(file,source,fusion,fusion?{auto,pivot:source.origin,seeds:scanMembers(scan,source)}:{});
  layout('model');
 }
 for(const key of ['dx','dy','dz','yaw'])$(key).oninput=()=>{
@@ -912,8 +941,13 @@ syncStation();
 $('fuseFile').onclick=()=>$('fusionFile').click();
 $('fusionFile').onchange=e=>{
  const file=e.target.files[0];e.target.value='';
- if(file)run(()=>compare(file,null,true));
+ if(file)run(()=>compare(file,null,true,{auto:$('autoFile').checked}));
 };
+$('offsetDemo').onclick=()=>run(async()=>{
+ const response=await fetch('./KU02-offset.xyz');
+ if(!response.ok)throw Error('Не удалось открыть учебное облако.');
+ await compare(new File([await response.blob()],'КУ-02 · повёрнутый учебный скан.xyz'),null,true,{auto:true});
+});
 $('fuseDemo').onclick=()=>run(async()=>{
  const response=await fetch('./KU02-frame.xyz');
  if(!response.ok)throw Error('Не удалось открыть учебное облако.');
@@ -921,16 +955,22 @@ $('fuseDemo').onclick=()=>run(async()=>{
 });
 $('fusionFilter').onchange=()=>showReport();
 $('resetFusion').onclick=()=>{report=null;selected=-1;refresh(true);status('Исходная геометрия проекта восстановлена')};
-async function compare(file,linked=null,fusion=false){
- const data=payload();
+async function compare(file,linked=null,fusion=false,options={}){
+ const data={...payload(),...options};
  if(file.size>15000000)throw Error('Для сверки выберите XYZ до 15 МБ.');
- status('Сверка поперечных сечений…');
+ status(options.auto?'Поиск общей системы координат по измеренным осям…':'Сверка поперечных сечений…');
  data.xyz=await file.text();
  const body=JSON.stringify(data);
  if(new Blob([body]).size>16777216)throw Error('План и точки превышают 16 МиБ. Выберите меньший участок.');
- const {rows,points}=await request(fusion?'/fusion':'/compare',body);
- if(linked&&(station.scan()?.id!==linked.id||$('yaw').valueAsNumber!==linked.yawDegrees||offsets().some((v,i)=>v!==linked.offsetMM[i])))throw Error('Скан или сдвиг изменился. Повторите сверку.');
- report={linked,fusion,xyz:fusion?data.xyz:null,rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
+ const {rows,points,alignment,candidates=[]}=await request(fusion?'/fusion':'/compare',body);
+ if(linked&&station.scan()?.id!==linked.id)throw Error('Скан изменился. Повторите сверку.');
+ if(linked&&alignment){
+  $('yaw').value=alignment.yawDegrees.toFixed(6);
+  ['dx','dy','dz'].forEach((id,i)=>$(id).value=alignment.offsetMM[i].toFixed(3));
+  $('translation').open=true;
+  linked={...linked,...alignment};
+ }
+ report={linked,fusion,alignment,options,candidates,additions:new Set(),xyz:fusion?data.xyz:null,rows,points,showPoints:true,accepted:new Set(),byId:new Map(rows.map(x=>[x.id,x])),name:file.name||'Учебный скан'};
  selected=-1;$('fusionFilter').value='all';
  if(fusion){layout('model');$('isolate').checked=false}
  refresh();status('Сверка завершена · выберите строку для подсветки элемента');
@@ -943,6 +983,34 @@ $('tolerance').onchange=()=>{
  if(!Number.isFinite($('tolerance').valueAsNumber)||$('tolerance').valueAsNumber<0){$('tolerance').value=20;status('Установлен учебный допуск 20 мм',true)}
  if(report)refresh();
 };
+function focusCandidate(id){
+ report.focus=id;selected=-1;activate('check');$('isolate').checked=false;
+ renderModel(false);paint();
+ $('newMembers').scrollIntoView({block:'center'});
+}
+function showCandidates(){
+ const panel=$('newMembers'),pose=report.alignment;
+ $('poseInfo').hidden=!pose;
+ if(pose)$('poseInfo').textContent=(pose.method==='surface'?'По поверхностям':'По осям')+' · совпадений '+pose.matches.length+' · поворот '+pose.yawDegrees.toFixed(3)+
+  '° · медиана отклонений '+pose.medianMM.toFixed(1)+' мм. Проверьте наложение.';
+ panel.hidden=!report.candidates.length;panel.replaceChildren();
+ if(panel.hidden)return;
+ const title=document.createElement('strong');
+ title.textContent='Вне проекта · '+report.candidates.length+' / добавлено · '+report.additions.size;
+ panel.append(title);
+ for(const o of report.candidates){
+  const button=document.createElement('button'),label=document.createElement('label'),tick=document.createElement('input');
+  button.textContent=names[o.type]+' '+o.id+(o.type==='pipe'?' · Ø'+Math.round(o.radius*2000):'')+
+   ' · '+o.length.toFixed(2)+' м · '+o.support+' точек';
+  button.onclick=()=>focusCandidate(o.id);
+  tick.type='checkbox';tick.checked=report.additions.has(o.id);
+  tick.onchange=()=>{
+   if(tick.checked)report.additions.add(o.id);else report.additions.delete(o.id);
+   report.focus=null;refresh();status('Из скана в fusion.ifc · '+report.additions.size);
+  };
+  label.append('Добавить в fusion.ifc',tick);panel.append(button,label);
+ }
+}
 function showReport(){
  const container=$('report');container.replaceChildren();
  $('linkedStatus').textContent=report?.linked?'Использовано '+report.linked.used.toLocaleString('ru-RU')+' из '+report.linked.total.toLocaleString('ru-RU')+' точек сцены. Сдвиг XYZ, мм · '+report.linked.offsetMM.join(' / '):'';
@@ -950,6 +1018,7 @@ function showReport(){
  if(!report)return;
  const tol=+$('tolerance').value;
  if(report.fusion){
+  showCandidates();
   const valid=report.rows.filter(r=>r.valid);
   const bad=valid.filter(r=>r.mm>tol).length;
   const design=doc.elements.filter(e=>e.kind).length-report.rows.length;
