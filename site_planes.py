@@ -9,7 +9,7 @@ import numpy as np
 from joint_context import PITCH
 from planar import footprint_mask, rectangles
 
-ROOT = Path(__file__).resolve().parent
+from plant_project import ROOT
 LIMIT = 420000
 RADIUS = 20.
 FILE_PITCH = .20

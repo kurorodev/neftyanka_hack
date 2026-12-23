@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const {execFileSync} = require('node:child_process');
 const { chromium } = require('playwright-core');
 
 async function checkViewer(browser) {
@@ -17,8 +17,21 @@ async function checkViewer(browser) {
   const click = selector => page.click(selector);
   const tab = name => click('[data-panel="' + name + '"]');
   const escape = () => page.keyboard.press('Escape');
-  const demo = pathToFileURL(path.join(__dirname, 'Sample-workshop.html')).href;
-  await page.goto(demo);
+  // The fixture is generated in memory from the same model data as the app.
+  const template = await fs.readFile(path.join(__dirname, 'workspace.ui'), 'utf8');
+  const config = execFileSync(process.env.OSBIM_PYTHON||'python3',['-B','-c',`
+from pathlib import Path
+import numpy as np, laspy, json
+from scan_to_bim import scene_config
+from semantics import assign
+from scan_context import appearance
+d=json.loads(Path('Sample-workshop.json').read_text())
+p=laspy.read('Sample-workshop.laz').xyz-d['origin']
+_,labels,_=assign(p,d['objects'],np.array(d['basis']))
+print(json.dumps(scene_config(d,p,Path('Sample-workshop.ifc'),labels=labels,patches=appearance(p))))
+`],{maxBuffer:32*1024*1024}).toString().trim();
+  await page.route('http://localhost:8765/',r=>r.fulfill({contentType:'text/html',body:template.replace('/*CONFIG*/null',config)}));
+  await page.goto('http://localhost:8765/');
   await page.waitForSelector('#busy', { state: 'hidden' });
 
   // Desktop docking, visibility and context actions.
@@ -192,7 +205,7 @@ async function checkImport(browser) {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const template = await fs.readFile(path.join(__dirname, 'viewer.html'), 'utf8');
+  const template = await fs.readFile(path.join(__dirname, 'workspace.ui'), 'utf8');
   const html = template.replace('/*CONFIG*/null', JSON.stringify({
     local: true, workshop: true, stations: {},
   }));

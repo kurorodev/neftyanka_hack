@@ -12,7 +12,7 @@ from time import perf_counter
 import numpy as np
 from scipy.spatial import cKDTree
 
-from scan_to_bim import ROOT, reconstruct_local, write_html
+from scan_to_bim import ROOT, reconstruct_local
 
 MAX_POINTS = 4000000
 CORE_LIMIT = 300000
@@ -39,7 +39,8 @@ def survey():
     from generator import load_model, WEIGHTS
     from overview import build
     from scipy.spatial.transform import Rotation
-    stations = catalog(ROOT)[0]
+    from plant_project import ROOT as survey_root
+    stations = catalog(survey_root)[0]
     if not stations:
         raise ValueError("Нет станций RCP")
     points = build(stations)
@@ -345,7 +346,6 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
 
 def export(base,points,origin,basis,objects,meta,ifc_python):
     from semantics import assign, write_ply
-    from scan_context import appearance
     from generator import WEIGHTS
     ids,labels,errors = assign(points,objects,basis,tree=cKDTree(points))
     # Count each point only once even where two detection windows overlap.
@@ -398,8 +398,6 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])
-        write_html(target("html"),json.loads(raw),preview,model,labels=labels[::step],
-                   patches=appearance(preview),preview_limit=750000)
         for path in Path(tmp).iterdir():
             path.replace(base.parent/path.name)
     print(f'{len(meta["tiles"])} блоков, {len(objects)} элементов, '

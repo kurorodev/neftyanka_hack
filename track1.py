@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 from bends import connect
 from planar import is_panel
 from scan_support import coverage
-from scan_to_bim import ROOT, reconstruct_local, write_html
+from scan_to_bim import ROOT, reconstruct_local, scene_config
 from semantics import CLASSES, assign, write_ply
 from scan_context import appearance, preview_points
 
@@ -298,9 +298,9 @@ def run(args, emit=None):
                        check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     mark("Ведомость, IFC и проверка" if has_ifc else "Ведомость")
     summary["processingSeconds"] = round(perf_counter()-started,3)
-    config = write_html(dest(".html"), data, points, dest(".ifc") if has_ifc else None,
+    config = scene_config(data, points, dest(".ifc") if has_ifc else None,
                         labels=labels, previews=previews, patches=patches)
-    mark("Автономный просмотр")
+    mark("Подготовка сцены")
     summary["elapsed"] = round(perf_counter()-started,3)
     save()
     if emit:

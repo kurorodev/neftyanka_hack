@@ -1,14 +1,10 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
-if curl --silent --fail --max-time 2 http://127.0.0.1:8765/status | grep -q '"app":"ScanBIM"'; then
-    open 'http://127.0.0.1:8765/?import=1'
-    exit 0
-fi
-for interpreter in .venv/bin/python build/venv/bin/python .env314/bin/python; do
-    if [[ -x "$interpreter" ]] && "$interpreter" -B -c 'import torch, ezdxf, ifcopenshell, pypdfium2, PIL' 2>/dev/null; then
-        exec "$interpreter" -B -u app.py --open
+for app in build/mac/OsBIM-1.8.0.app build/mac/OsBIM.app "/Applications/OsBIM.app"; do
+    if [[ -d "$app" ]]; then
+        exec open "$app" --args "$@"
     fi
 done
-echo 'Сначала установите зависимости рабочей станции по README.md.'
+echo 'Сначала соберите приложение по инструкции в macos/README.md.'
 exit 1

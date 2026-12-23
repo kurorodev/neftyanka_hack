@@ -12,7 +12,7 @@ from pipe_links import probe
 from registration import spatial_sample
 from steel_gaps import context_points
 
-ROOT = Path(__file__).resolve().parent
+from plant_project import ROOT
 
 
 def plan(stations,origin,gaps,index):

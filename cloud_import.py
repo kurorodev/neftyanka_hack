@@ -32,6 +32,9 @@ def copy_input(stream, target, size):
 
 
 def process(stream, size, fmt, units, emit, *, mode="detail"):
+    if fmt in ("plant","plant-build"):
+        from plant_project import load
+        return load(emit,fmt=="plant-build")
     from track1 import run
     with tempfile.TemporaryDirectory(prefix="scanbim-") as directory:
         root = Path(directory)
@@ -72,14 +75,17 @@ def handle_import(handler, lock):
     fmt = args.get("format", [""])[0]
     units = args.get("units", ["m"])[0]
     mode = args.get("mode", ["detail"])[0]
-    if fmt not in FORMATS | EXAMPLES.keys() or units not in {"m","mm"} or mode not in {"fast","detail"}:
+    if fmt in ("plant","plant-build") and handler.headers.get("Origin") != "http://"+host:
+        handler.send_error(403)
+        return
+    if fmt not in FORMATS | EXAMPLES.keys() | {"plant","plant-build"} or units not in {"m","mm"} or mode not in {"fast","detail"}:
         handler.send_error(400)
         return
     try:
         size = int(handler.headers.get("Content-Length", "-1"))
     except ValueError:
         size = -1
-    if handler.headers.get("Transfer-Encoding") or size < 0 or (size == 0) != (fmt in EXAMPLES):
+    if handler.headers.get("Transfer-Encoding") or size < 0 or (size == 0) != (fmt in EXAMPLES or fmt in ("plant","plant-build")):
         handler.send_error(400)
         return
     if size > LIMIT:
@@ -111,6 +117,11 @@ def handle_import(handler, lock):
             send("error", message="Ошибка проверки IFC. Проверьте установку IfcOpenShell и журнал сервера.")
         except Exception as exc:
             handler.log_error("Import failed: %s", type(exc).__name__)
+            if fmt in ("plant","plant-build"):
+                message = str(exc) if isinstance(exc,ValueError) and str(exc).startswith(
+                    ("Нужно ", "Недостаточно ", "Проверьте ", "Состав станций")) else (
+                    "Не удалось открыть проект КУ-2. Проверьте комплект данных в папке build/plant.")
+                return send("error", message=message)
             message = str(exc) if isinstance(exc, ValueError) and str(exc).startswith(("Нужно ", "Недостаточно ", "Выделите ", "Пример ")) else (
                 "Не удалось обработать файл. Проверьте формат и координаты XYZ. Текст должен быть без заголовка, с пробелами между числами.")
             send("error", message=message)

@@ -82,7 +82,7 @@ def axes(o):
     return z, x
 
 
-# Match the base colours in viewer.html (lighting is viewer-specific).
+# Match the base colours in workspace.ui (lighting is viewer-specific).
 LAYOUT_RGB = {
     "deck": (.68,.76,.82), "landing": (.71,.78,.85), "tread": (.85,.89,.92),
     "rail": (1.,.73,.19), "post": (1.,.63,.1), "curb": (.97,.56,.11),
@@ -348,7 +348,7 @@ def build(scene, objects):
             width, spacing, size_length = map(positive, o["size"])
             if o.get("profile") != "I" or not np.isclose(size_length, length):
                 raise ValueError("Expected I-section matching its stated length")
-            # See viewer.html iSection(): the observed planes pass through
+            # See workspace.ui iSection(): the observed planes pass through
             # the middle of the symbolic flanges.
             t = positive(o.get("flange", .010))
             web = positive(o.get("web", .010))

@@ -397,7 +397,7 @@ def compare(scene, cloud):
     return results
 
 
-STATIC = {"/customer.js": "customer.js", "/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+STATIC = {"/customer.js": "customer.js", "/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "drawing.ui", "/style.css": "style.css", "/main.js": "main.js",
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 
@@ -509,12 +509,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--open", action="store_true")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(url, flush=True)
-        if args.open:
-            import webbrowser
-            webbrowser.open(url)
         server.serve_forever()

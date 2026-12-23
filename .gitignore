@@ -51,10 +51,8 @@ ScanBIM-remote.ipynb
 
 # Source files, active weights and synthetic example
 !requirements*.txt
-!viewer.html
 !section.pt
 !Sample-workshop.laz
-!Sample-workshop.html
 !Sample-workshop.ifc
 !Sample-workshop.json
 !Sample-workshop.csv
@@ -64,7 +62,6 @@ ScanBIM-remote.ipynb
 /build/
 
 !macos/versions.json
-!track2_ui/index.html
 
 !drawings/KU02.dxf
 !drawings/KU02.pdf

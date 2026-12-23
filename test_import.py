@@ -34,8 +34,7 @@ class ImportTests(unittest.TestCase):
             self.assertGreaterEqual(seconds,0)
             self.assertLessEqual(seconds,run["elapsed"])
             self.assertEqual(last["scene"]["run"]["processingSeconds"],seconds)
-            self.assertIn(f'"processingSeconds": {seconds}',z.read("result.html").decode())
-            self.assertEqual(set(z.namelist()),{"result.html","result.csv","result.json","result.ply"})
+            self.assertEqual(set(z.namelist()),{"result.csv","result.json","result.ply"})
 
     def test_short_transfer(self):
         with self.assertRaisesRegex(ValueError,"прервалась"):

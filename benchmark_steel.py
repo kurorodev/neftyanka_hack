@@ -42,33 +42,10 @@ def audit(scene,stations):
                 minimumPoints=3,faces=["web","lower flange","upper flange"],members=results)
 
 
-def embed(root, scene, report, stem="Track1-Registered"):
-    # Keep validation separate from inference and from the exported IFC.
-    page = root/(stem+".html")
-    with page.open(encoding="utf-8") as file:
-        raw = next(line for line in file if line.startswith("const config="))
-    cfg = json.loads(raw[len("const config="):].strip().removesuffix(";"))
-    saved = cfg["scenes"]["xyz"]
-    if any(saved[k]!=scene[k] for k in ("objects","origin","basis")):
-        raise ValueError("Разные версии HTML и JSON. Пересоберите сцену.")
-    cfg["steelAudit"] = report
-    html = (root/"viewer.html").read_text(encoding="utf-8")
-    encoded = json.dumps(cfg,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
-    stage = page.with_suffix(".steel.tmp")
-    stage.write_text(html.replace("/*CONFIG*/null",encoded),encoding="utf-8")
-    stage.replace(page)
-
-
 if __name__=="__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--embed",action="store_true",help="Добавить результат в автономную сцену S095")
-    args = parser.parse_args()
     root = Path(__file__).resolve().parent
     data = json.loads((root/"Track1-Registered.json").read_text())
     report = audit(data,catalog(root)[0])
-    if args.embed:
-        embed(root,data,report)
     print(report["stations"])
     for row in report["members"]:
         print(row["id"],row["slicesPerFace"],row["jointSlices"])

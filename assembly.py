@@ -12,7 +12,7 @@ from columns import trace_columns
 from profiles import profiles
 from recap import catalog, read_cloud
 
-ROOT = Path(__file__).resolve().parent
+from plant_project import ROOT
 
 
 def cache_path(station):

@@ -85,7 +85,7 @@ def build():
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, code)
-    for name in ("desktop/server.py", "viewer.html", "section.pt", "Sample-workshop.laz"):
+    for name in ("desktop/server.py", "workspace.ui", "section.pt", "Sample-workshop.laz"):
         shutil.copy2(ROOT / name, code)
     info = dict(CFBundleName="Ось BIM", CFBundleDisplayName="Ось BIM", CFBundleExecutable="OsBIM",
                 CFBundleIdentifier="org.kurorodev.osbim", CFBundleIconFile="OsBIM.icns", CFBundlePackageType="APPL",

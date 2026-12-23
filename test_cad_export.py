@@ -9,7 +9,7 @@ from pathlib import Path
 class CADExportTests(unittest.TestCase):
     def test_viewer_colours(self):
         from ifc_export import LAYOUT_RGB, OBJECT_RGB
-        viewer = Path(__file__).with_name("viewer.html").read_text(encoding="utf-8")
+        viewer = Path(__file__).with_name("workspace.ui").read_text(encoding="utf-8")
         for palette, mapping in (("layoutPalette", LAYOUT_RGB), ("colors", OBJECT_RGB)):
             block = viewer.split("const " + palette + "={", 1)[1].split("}", 1)[0]
             colours = {k: tuple(map(float, v.split(",")))

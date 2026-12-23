@@ -108,7 +108,7 @@ def local_data(scene):
     return json.loads(json.dumps(result, default=lambda a: a.tolist(), allow_nan=False))
 
 
-def write_html(path, data, points, ifc_path, labels=None, previews=None, patches=None, preview_limit=250000):
+def scene_config(data, points, ifc_path, labels=None, previews=None, patches=None, preview_limit=250000):
     import base64
     def encoded(raw):
         return base64.b64encode(raw).decode("ascii")
@@ -125,8 +125,6 @@ def write_html(path, data, points, ifc_path, labels=None, previews=None, patches
         config["ifc"]["xyz"] = encoded(ifc_path.read_bytes())
     if previews:
         config["alignment"] = previews
-    viewer = (ROOT / "viewer.html").read_text(encoding="utf-8")
-    path.write_text(viewer.replace("/*CONFIG*/null", json.dumps(config).replace("<", r"\u003c")), encoding="utf-8")
     return config
 
 
@@ -143,12 +141,8 @@ def main():
     parser.add_argument("--expected-name")
     parser.add_argument("--identity", type=Path, default=Path.home()/".ssh"/"id_ed25519")
     parser.add_argument("--ifc-python", type=Path)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--json-only", action="store_true")
-    mode.add_argument("--html", action="store_true", help="Write an offline preview of the XYZ reconstruction")
+    parser.add_argument("--json-only", action="store_true")
     args = parser.parse_args()
-    if args.html and args.building:
-        parser.error("--html requires --xyz")
     if args.ssh and not args.expected_name:
         parser.error("--ssh requires --expected-name")
     if args.building:
@@ -180,8 +174,6 @@ def main():
         exe = args.ifc_python or sys.executable
         ifc_path = Path(str(args.out) + ".ifc")
         subprocess.run([exe, ROOT/"ifc_export.py", out, ifc_path], check=True)
-        if args.html:
-            write_html(Path(str(args.out) + ".html"), data, points, ifc_path)
 
 
 if __name__ == "__main__":

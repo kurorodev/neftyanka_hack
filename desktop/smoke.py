@@ -45,7 +45,7 @@ def check(root):
         assert last["scene"]["run"]["objects"]["pipe"] == 6, "Unexpected workshop pipe count"
         with ZipFile(io.BytesIO(base64.b64decode(last["archive"]))) as archive:
             assert archive.testzip() is None
-            expected = {"result." + ext for ext in ("json","csv","html","ifc","ply")}
+            expected = {"result." + ext for ext in ("json","csv","ifc","ply")}
             if last["scene"].get("frameDraft") or last["scene"].get("surface"):
                 expected.add("result.concept.ifc")
                 assert b"ISO-10303-21;" in archive.read("result.concept.ifc")

@@ -28,6 +28,10 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let file = NSMenu(title: "Файл")
         menu.addItem(withTitle: file.title, action: nil, keyEquivalent: "").submenu = file
         file.addItem(withTitle: "Открыть скан…", action: #selector(openScan), keyEquivalent: "o").target = self
+        if FileManager.default.fileExists(atPath: plantFolder.appendingPathComponent("source.json").path) {
+            file.addItem(withTitle: "Вся площадка КУ-2", action: #selector(openPlant), keyEquivalent: "k").target = self
+            file.addItem(withTitle: "Показать файлы КУ-2 в Finder", action: #selector(revealPlant), keyEquivalent: "").target = self
+        }
         file.addItem(withTitle: "Чертежи", action: #selector(openDrawings), keyEquivalent: "O").target = self
         file.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let edit = NSMenu(title: "Правка")
@@ -98,7 +102,25 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private func connect(_ number: Int) {
         guard port == nil, !stopping, (1...65535).contains(number) else { return }
         port = number
-        view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(number)/?import=1")!))
+        let mode = CommandLine.arguments.contains("--plant") ? "&plant" : CommandLine.arguments.contains("--drawings") ? "&drawings" : ""
+        view.load(URLRequest(url: URL(string: "http://127.0.0.1:\(number)/?import=1\(mode)")!))
+    }
+
+    private var plantFolder: URL {
+        Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("plant")
+    }
+
+    @objc func revealPlant() {
+        NSWorkspace.shared.open(plantFolder)
+    }
+
+    @objc func openPlant() {
+        view.evaluateJavaScript("""
+            document.getElementById('drawingDesk')?.close();
+            { const project = document.getElementById('plant');
+            if (project && !project.hidden) project.click();
+            else document.getElementById('upload')?.click(); }
+            """)
     }
 
     @objc func openScan() {
@@ -189,7 +211,9 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView.url?.host == "127.0.0.1" else { return }
         window.title = "Ось BIM"
-        if testing {
+        if testing && CommandLine.arguments.contains("--plant") {
+            checkImport(45)
+        } else if testing {
             webView.evaluateJavaScript("""
                 if (!document.querySelector('#view').getContext('webgl2') ||
                     !document.querySelector('#workshop:not([hidden])')) throw Error('WebGL / import')
@@ -206,8 +230,19 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let status = value as? String ?? ""
             if status.contains("Готово") && status.contains("IFC") {
                 print(status)
-                self.openDrawings()
-                self.checkDrawings(45)
+                if CommandLine.arguments.contains("--plant") {
+                    self.view.evaluateJavaScript("""
+                        !!data.plant && layers.surface && data.surface.triangles > 0 &&
+                        !document.body.classList.contains('empty') && document.querySelector('#view').clientWidth > 0 &&
+                        ifcIds.size > 0 && ifcIds.size === data.objects.length
+                        """) { result, error in
+                        if result as? Bool == true { NSApp.terminate(nil) }
+                        else { self.fail(error?.localizedDescription ?? "Plant scene failed") }
+                    }
+                } else {
+                    self.openDrawings()
+                    self.checkDrawings(45)
+                }
             } else if retries == 0 || error != nil { self.fail("Import failed \(status)") }
             else { DispatchQueue.main.asyncAfter(deadline: .now()+1) { self.checkImport(retries-1) } }
         }

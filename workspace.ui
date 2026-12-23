@@ -800,6 +800,10 @@ body.empty #dropZone{min-height:132px}
 #online #paired,#online #workshop{margin-top:9px}
 @media(min-width:761px){body.empty #online #dropZone{padding-block:12px;margin-block:12px}}
 @media(max-width:1050px){header .actions{gap:3px}header .actions button{padding-inline:6px}}
+#plantButtons{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 14px}
+#plantButtons button{flex:1 1 152px;white-space:normal;height:auto;padding:8px}
+#plant{color:#ffbf69;border:1px solid #b5803b;background:#3d3228}
+#plant:hover{background:#5b432a}
 </style></head>
 <body>
 <dialog id="drawingDesk" aria-label="Проект по чертежам"><iframe id="drawingFrame" title="План, модель и сверка"></iframe></dialog>
@@ -900,13 +904,11 @@ body.empty #dropZone{min-height:132px}
  <button id="closeImport" aria-label="Закрыть" hidden>×</button>
  <div id="entryOptions"><h1 id="importTitle">Новый скан</h1>
  <button id="startDrawing" hidden>Чертежи · DXF / PDF →</button></div>
- <div id="offline" hidden>
-  <p>Это автономная копия. Для загрузки файла запустите приложение из папки проекта с установленными зависимостями.</p>
-  <p>macOS и Linux<br><code>.venv/bin/python app.py --open</code></p>
-  <p>Windows<br><code>.venv\Scripts\python.exe app.py --open</code></p>
-  <a href="http://127.0.0.1:8765/?import=1" target="_blank" rel="noopener">Открыть запущенное приложение ↗</a>
- </div>
  <div id="online" hidden>
+  <div id="plantButtons" hidden>
+   <button id="plant" class="wide" hidden>Вся площадка КУ-2 · открыть 3D</button>
+   <button id="plantBuild" class="wide" hidden>Пересчитать IFC из KU2.laz</button>
+  </div>
   <div class="row"><span>Единицы координат</span><select id="unitsIn" aria-label="Единицы координат"><option value="m">Метры</option><option value="mm">Миллиметры</option></select></div>
   <div class="row"><label for="reconstructionMode">Режим</label><select id="reconstructionMode" aria-describedby="modeNote"><option value="detail">Детальный</option><option value="fast">Быстрый</option></select></div>
   <small id="modeNote">Ищет трубы по блокам, собирает каркас и поверхности. До 2,4 млн точек. Эскиз и макет при наличии сохраняются отдельными IFC в ZIP.</small>
@@ -921,9 +923,6 @@ body.empty #dropZone{min-height:132px}
   <button id="paired" class="wide gap" hidden>Тестовый скан КУ-02 · для сверки с чертежом</button>
   <button id="workshop" class="wide gap" hidden>Открыть тестовый цех</button>
   <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
-  <a id="openBlocks" href="/blocks" target="_blank" rel="noopener" hidden>Вся площадка · просмотр по блокам ↗</a>
-  <a id="openFrame" href="/frame#gaps" target="_blank" rel="noopener" hidden>Каркас · автоматический подбор станций ↗</a>
-  <a id="openReview" href="/review" target="_blank" rel="noopener" hidden>Участок S095 · каркас, плоскости и трубы ↗</a>
  </div>
 
 </div>
@@ -1007,7 +1006,7 @@ const config=/*CONFIG*/null;
 const $=id=>document.getElementById(id);
 const canvas=$('view'), gl=canvas.getContext('webgl2',{antialias:true});
 function error(message){$('busy').hidden=false; $('busy').textContent=message}
-if(!gl){error('Для 3D нужен браузер с WebGL 2. Проверьте аппаратное ускорение.');throw Error('WebGL 2')}
+if(!gl){error('Для 3D требуется WebGL 2. Проверьте аппаратное ускорение.');throw Error('WebGL 2')}
 const vert=`#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 offset;
@@ -1177,7 +1176,36 @@ function layoutMeshes(layout){
   layoutVertices.push(vertices);
  }
 }
+async function plantAsset(file){
+ const r=await fetch('/plant/'+file,{method:'POST',headers:{'X-ScanBIM':'local'},body:'1'});
+ if(!r.ok)throw Error('Не удалось открыть файлы площадки.');
+ return r;
+}
+// Read the interleaved local XYZ/colour preview emitted by plant_mesh.write_glb.
+async function plantSurface(origin){
+ const buffer=await (await plantAsset('surface')).arrayBuffer(),view=new DataView(buffer);
+ const word=i=>view.getUint32(i,true);
+ if(word(0)!==0x46546c67||word(4)!==2||word(8)!==buffer.byteLength)throw Error('Проверьте Preview.glb');
+ const jsonLength=word(12),start=28+jsonLength;
+ const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonLength)));
+ const n=meta.accessors[0].count,m=meta.accessors[2].count;
+ if(meta.bufferViews[0].byteStride!==16||meta.bufferViews[1].byteOffset!==n*16||
+    start+n*16+m*4!==buffer.byteLength||m%3)throw Error('Проверьте сетку площадки.');
+ const offset=meta.extras.origin.map((x,i)=>x-origin[i]);
+ const vertices=new Float32Array(buffer,start,4*n),colors=new Uint8Array(buffer,start,16*n);
+ for(let i=0;i<n;i++){
+  for(let k=0;k<3;k++)vertices[i*4+k]+=offset[k];
+  vertices[i*4+3]=colors[i*16+14]/218;
+ }
+ const surface={triangles:m/3};
+ Object.defineProperty(surface,'buffers',{value:{vertices,indices:new Uint32Array(buffer,start+n*16,m)}});
+ return surface;
+}
 function surfaceMesh(surface){
+ if(surface.buffers){
+  mesh('surface',surface.buffers.vertices,{indices:surface.buffers.indices});
+  return;
+ }
  const packed=unpack(surface.vertices,Uint16Array),vertices=new Float32Array(packed.length);
  for(let i=0;i<vertices.length;i+=4){
   for(let k=0;k<3;k++)vertices[i+k]=surface.origin[k]+packed[i+k]*surface.scale[k];
@@ -2441,6 +2469,8 @@ function draw(pick=false){
    continue;
   }
   if(obj.indices){
+   // The station mesh already carries per-vertex lighting.
+   if(data.plant && obj.type==='surface')gl.uniform1i(U.mode,12);
    // Give measured primitives precedence over the co-located scan surface.
    gl.depthRange(data.name==='site' ? .002 : .000055,1);
    gl.drawElements(gl.TRIANGLES,obj.indices,gl.UNSIGNED_INT,0);
@@ -3288,10 +3318,12 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  for(const b of $('stages').querySelectorAll('button'))b.classList.remove('active');
  previewStations(config.alignment,run?.registration);
  stages.hidden=!data.semantic;
+ $('overview').textContent=data.plant?'Сетка + IFC':'Общий вид';
+ stages.querySelector('[data-view="model"]').textContent=data.plant?'Только IFC':'Модель';
  $('overview').hidden=!(data.patches||data.surface);
  $('layoutView').hidden=!data.layout?.parts?.length;
  $('assembly').hidden=!(data.frameDraft?.length||data.surface?.reference);
- $('envelope').hidden=!kinds.some(k=>k==='vertical'||k==='horizontal');
+ $('envelope').hidden=!!data.plant||!kinds.some(k=>k==='vertical'||k==='horizontal');
  const detail=run?.architecture?.refinement;
  detailView=false;
  $('refined').hidden=!detail?.addedCells;
@@ -3336,9 +3368,9 @@ function show(scene,keepCamera=false,uploadedIfc=null){
    if(!initializing){list();select(null)}
   }
   for(const button of options)button.onclick=()=>preset(button.dataset.view);
-  const initial=!$('layoutView').hidden?'layout':!$('assembly').hidden?'assembly':run?.architecture?.exported?'envelope':data.patches?'overview':run?'model':'';
+  const initial=data.plant?'overview':!$('layoutView').hidden?'layout':!$('assembly').hidden?'assembly':run?.architecture?.exported?'envelope':data.patches?'overview':run?'model':'';
   if(location.hash==='#refined'&&!$('refined').hidden)preset('refined',true);
-  else if(['layout','envelope','assembly'].includes(initial))preset(initial,true);
+  else if(['layout','envelope','assembly','overview'].includes(initial))preset(initial,true);
   else for(const button of options)button.classList.toggle('active',button.dataset.view===initial);
   function resetPreset(){
    for(const button of options)button.classList.remove('active');
@@ -3386,6 +3418,11 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(data.tiling){
   const t=data.tiling;
   $('stats').textContent=(t.stations.length?'Станций '+t.stations.length+' · ':'')+format(t.records)+' исходных точек · '+format(t.assigned)+' сопоставлено в выборке';
+  if(data.plant){
+   const ratio=(100*t.assigned/t.sampled).toFixed(1).replace('.',',');
+   $('stats').textContent='К элементам отнесено '+ratio+'% рабочей выборки. На экране '+format(t.preview)+' точек и '+format(data.surface.triangles)+' треугольников сетки.';
+   if(t.processingSeconds)$('stats').textContent+=' Расчёт до экспорта · '+durationText(t.processingSeconds);
+  }
  }
  $('coords').textContent='Начало XYZ · '+data.origin.map(x=>x.toFixed(2)).join('  /  ')+' м';
  $('mode').textContent=data.neural?'Геометрия + cVAE':'Геометрия';
@@ -3398,6 +3435,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  if(data.patches)$('help').textContent='Общий вид совмещает серый рельеф по измерениям с цветными элементами. Рельеф даёт контекст и не входит в IFC. В режиме «Модель» также видны плоские участки. '+$('help').textContent;
  if(data.tiling)$('help').textContent='Серый фон показывает выборку скана. В модели только кандидаты. Поддержка исходного замера и число точек в общей выборке рассчитаны отдельно.';
  if(!$('assembly').hidden)$('help').textContent='«Сборка» добавляет к модели сетку скана и гипотезы каркаса. Слои можно отключить. В ZIP это отдельный result.concept.ifc. '+$('help').textContent;
+ if(data.plant)$('help').textContent='КУ-2 · '+data.stations.length+' из '+data.projectStations+' станций. «Сетка + IFC» показывает измеренные поверхности вместе с распознанными объектами. Сетка хранится в GLB отдельно от параметрической модели. Для увеличения выберите блок.';
  if(encoded)$('help').textContent='IFC содержит все экспортируемые элементы сцены, включая скрытые. JSON учитывает видимость. '+$('help').textContent;
  const guide=document.createElement('details'),label=document.createElement('summary');
  label.textContent='Как читать результаты';guide.append(label,$('help').textContent);
@@ -3415,7 +3453,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   list();draw();return
  }
  $('slice').value=1000;
- angle=building ? .34 : .61;pitch=building ? .34 : .55;orientAssembly();fit();
+ angle=data.plant?-.59:building ? .34 : .61;pitch=data.plant ? .69 : building ? .34 : .55;orientAssembly();fit();
  if(!location.hash&&!document.body.dataset.import)restoreLayers();
  list();draw();
  if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();
@@ -3469,7 +3507,8 @@ function save(){
   for(let i=0;i<voxels.length;i+=3)result.voxelCenters.push(Array.from(voxels.subarray(i,i+3),x=>+x.toFixed(4)));
  }
  if(layers.cloud)result.cloud={encoding:'base64 little-endian float32 XYZ',data:cloud};
- if(surface&&layers.surface)result.surface={...surface,encoding:'base64 LE uint16 XYZ + light, XYZ * scale + surface.origin, LE uint32 triangle indices'};
+ if(surface&&layers.surface)result.surface=data.plant?
+  {file:'Preview.glb',triangles:surface.triangles,coordinates:'local Z-up + extras.origin before node rotation'}:{...surface,encoding:'base64 LE uint16 XYZ + light, XYZ * scale + surface.origin, LE uint32 triangle indices'};
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
  link.download='Ось-'+data.name+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
@@ -3517,12 +3556,11 @@ function chooseCloud(){
  $('importBox').hidden=false;
  $('closeImport').hidden=!data;
  $('online').hidden=!config.local;
- $('offline').hidden=!!config.local;
+ $('plant').hidden=!config.plant;
+ $('plantBuild').hidden=!config.plantBuild;
+ $('plantButtons').hidden=!config.plant&&!config.plantBuild;
  $('example').hidden=!config.example;
  $('workshop').hidden=!config.workshop;
- $('openReview').hidden=!config.review;
- $('openBlocks').hidden=!config.siteReview;
- $('openFrame').hidden=!config.frameReview;
  if(data){
   document.body.classList.add('importing');
   for(const node of document.querySelectorAll('header,#bar,#properties,#inspector,#stage > :not(#importBox),main > #info'))node.inert=true;
@@ -3545,6 +3583,10 @@ $('fileIn').onchange=()=>{
  const file=$('fileIn').files[0];
  $('fileIn').value='';
  if(file)importCloud(file);
+};
+$('plant').onclick=()=>importCloud(null,'plant');
+$('plantBuild').onclick=()=>{
+ if(confirm('Перечитать KU2.laz и заново рассчитать IFC по всем доступным станциям? Это займёт несколько минут. Сохранённая модель будет заменена после проверки.'))importCloud(null,'plant-build');
 };
 $('example').onclick=()=>importCloud(null);
 $('workshop').onclick=()=>importCloud(null,'workshop');
@@ -3576,6 +3618,10 @@ function importEvent(msg,filename){
   pack:[7,'Собираем архив с результатами']
  };
  if(msg.stage==='error')throw Error(msg.message);
+ if(msg.stage==='plant'){
+  $('jobState').textContent='КУ-2';$('jobStatus').textContent=msg.text;
+  $('progress').removeAttribute('value');
+ }
  if(steps[msg.stage]){
   const [step,text]=steps[msg.stage];
   $('jobState').textContent=step+' / 7';
@@ -3595,13 +3641,21 @@ function importEvent(msg,filename){
   show({...data,objects:msg.objects,basis:msg.basis,neural:msg.neural},true);
  }else if(msg.stage==='done'){
   const scene=msg.scene;
-  show(scene,true,msg.ifc);
+  if(scene.plant){
+   $('station').value='';
+   $('params').hidden=true;
+   emptyState(false);
+  }
+  show(scene,!scene.plant,msg.ifc);
   restoreLayers();list();draw();
   $('archive').hidden=false;
-  $('archive').textContent=scene.layout?'ZIP · IFC, эскиз и макет':scene.surface?.reference||scene.frameDraft?.length?'Скачать ZIP · основной IFC и эскиз':'Скачать результат · ZIP';
-  $('archive').onclick=()=>{
+  $('archive').textContent=scene.plant?'ZIP · IFC, ведомость и выборка':scene.layout?'ZIP · IFC, эскиз и макет':scene.surface?.reference||scene.frameDraft?.length?'Скачать ZIP · основной IFC и эскиз':'Скачать результат · ZIP';
+  $('archive').onclick=async()=>{
    const link=document.createElement('a');
-   link.href=URL.createObjectURL(new Blob([unpack(msg.archive,Uint8Array)],{type:'application/zip'}));
+   try{
+    const blob=scene.plant?await (await plantAsset('archive')).blob():new Blob([unpack(msg.archive,Uint8Array)],{type:'application/zip'});
+    link.href=URL.createObjectURL(blob);
+   }catch(e){$('jobStatus').textContent=e.message;return}
    link.download='Ось-'+filename.replace(/\.[^.]*$/,'')+'.zip';
    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
   };
@@ -3624,6 +3678,7 @@ function importEvent(msg,filename){
 }
 function coverageText(scene){
  const a=scene.run?.architecture,c=scene.run?.ifcCoverage;
+ if(scene.plant)return 'Станций '+scene.stations.length+' из '+scene.projectStations+' · '+format(scene.records)+' точек. Поверхности GLB показаны отдельно от IFC.';
  if(!c?.total)return 'Серый рельеф остаётся в просмотрщике.';
  const area=a?.exported?'Плоские поверхности · '+a.exportedArea.toFixed(2).replace('.',',')+' м². ':'';
  const note=scene.layout
@@ -3639,7 +3694,8 @@ async function importCloud(file,preset='example'){
   clock:$('jobClock').textContent,fileClock:$('fileClock').textContent,
   download:$('archive').onclick,hidden:$('job').hidden,phase:document.body.dataset.import
  };
- const filename=file?file.name:preset==='example'?'S008.ply':'Тестовый цех · синтетический LAZ';
+ const whole=preset==='plant'||preset==='plant-build';
+ const filename=whole?'КУ-2 · вся доступная площадка':file?file.name:preset==='example'?'S008.ply':'Тестовый цех · синтетический LAZ';
  const format=file?filename.split('.').pop().toLowerCase():preset;
  const units=file&&preset!=='paired'?$('unitsIn').value:'m';
  if(file&&!['xyz','txt','las','laz','ply'].includes(format)){
@@ -3688,6 +3744,10 @@ async function importCloud(file,preset='example'){
     const line=pending.join('');pending=[];
 
     const msg=JSON.parse(line);
+    if(msg.stage==='done'&&msg.scene.plant){
+     $('jobStatus').textContent='Загружаем сетку сканирования…';
+     msg.scene.surface=await plantSurface(msg.scene.origin);
+    }
     importEvent(msg,filename);
     if(msg.stage==='preview')received=true;
     if(msg.stage==='done'){
@@ -3868,12 +3928,6 @@ function drawDiagram(){
  }
  paint(0);
 }
-if(!config.local){
- $('upload').querySelector('span').textContent='Как загрузить скан';
- $('upload').setAttribute('aria-label','Как загрузить скан');
- $('upload').title='Автономный просмотр. Для импорта нужно локальное приложение';
- document.querySelector('header .sub').after(Object.assign(document.createElement('small'),{textContent:'Автономно',className:'offlineTag'}));
-}
 arrangeWorkspace();
 if(config.local){
  const desk=$('drawingDesk'),frame=$('drawingFrame');
@@ -3925,6 +3979,9 @@ if(startImport){
  $('station').value='';
  document.querySelector('header .sub').textContent='Сканирование и BIM';
  emptyState(true);drawDiagram();$('busy').hidden=true;chooseCloud();
+ const start=new URLSearchParams(location.search);
+ if(start.has('plant')&&config.plant)$('plant').click();
+ else if(start.has('drawings'))$('startDrawing').click();
 }else{
  if(config.local)$('station').selectedIndex=1;
  load();

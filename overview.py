@@ -6,12 +6,13 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 from recap import catalog, read_cloud
+from plant_project import ROOT
 
 
 def preview_path(stations):
     signature = [(s, s.archive.stat().st_size, s.archive.stat().st_mtime_ns) for s in stations.values()]
     key = sha256(repr(signature).encode()).hexdigest()[:16]
-    return Path(__file__).parent / ".cache" / f"site-{key}.npy"
+    return ROOT / ".cache" / f"site-{key}.npy"
 
 
 def build(stations, progress=print):

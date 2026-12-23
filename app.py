@@ -1,10 +1,11 @@
-"""Local Scan-to-BIM viewer and portable demo builder."""
+"""Local Scan-to-BIM viewer for the desktop workstation."""
 import argparse
 import base64
 import json
 from functools import lru_cache
 from http.server import ThreadingHTTPServer
 from track2 import Handler as DrawingHandler
+from plant_project import available as plant_available, send_asset, can_build
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
@@ -141,10 +142,8 @@ def page(embedded=None):
     if embedded is None:
         info.update(local=True, example=(ROOT/"Track1-S008.ply").is_file(),
                     workshop=(ROOT/"Sample-workshop.laz").is_file(),
-                    siteReview=(ROOT/"Track1-Site.html").is_file(),
-                    frameReview=(ROOT/"Track1-Frame.html").is_file(),
-                    review=(ROOT/"Track1-Registered.html").is_file())
-    html = (ROOT / "viewer.html").read_text(encoding="utf-8")
+                    plant=plant_available(), plantBuild=can_build())
+    html = (ROOT / "workspace.ui").read_text(encoding="utf-8")
     config = json_bytes(info).decode().replace("<", r"\u003c")
     return html.replace("/*CONFIG*/null", config).encode()
 
@@ -154,6 +153,8 @@ class Handler(DrawingHandler):
         if self.path.startswith("/drawing/"):
             self.path = self.path[len("/drawing"):]
             return super().do_POST()
+        if self.path.startswith("/plant/"):
+            return send_asset(self)
         from cloud_import import handle_import
         handle_import(self, LOCK)
 
@@ -168,15 +169,6 @@ class Handler(DrawingHandler):
         try:
             if url.path == "/":
                 payload = page()
-                mime = "text/html"
-            elif url.path == "/blocks" and (ROOT/"Track1-Site.html").is_file():
-                payload = (ROOT/"Track1-Site.html").read_bytes()
-                mime = "text/html"
-            elif url.path == "/frame" and (ROOT/"Track1-Frame.html").is_file():
-                payload = (ROOT/"Track1-Frame.html").read_bytes()
-                mime = "text/html"
-            elif url.path == "/review" and (ROOT/"Track1-Registered.html").is_file():
-                payload = (ROOT/"Track1-Registered.html").read_bytes()
                 mime = "text/html"
             elif url.path == "/status":
                 payload = json_bytes(STATUS)
@@ -202,26 +194,7 @@ class Handler(DrawingHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--open", action="store_true", help="Открыть загрузку облака в браузере")
     options = parser.parse_args()
-    if options.demo and not STATIONS:
-        parser.error("Положите RCP и ZIP со станциями RCS рядом с app.py")
-    if options.demo:
-        scenes = {}
-        if "S095" in STATIONS:
-            scenes["building"] = generate("building")
-        scenes["site"] = generate("site")
-        for name in ("S008", "S019"):
-            if name in STATIONS:
-                scenes[name] = generate(name, name == "S019")
-        (ROOT / "ScanBIM.html").write_bytes(page(scenes))
-    else:
-        with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
-            address = f"http://127.0.0.1:{server.server_port}"
-            print(address, flush=True)
-            if options.open:
-                import webbrowser
-                webbrowser.open(address+"/?import=1")
-            server.serve_forever()
+    with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
+        server.serve_forever()
