@@ -23,7 +23,7 @@ def check(root):
         connection.request("GET", "/?import=1")
         response = connection.getresponse()
         assert response.status == 200 and b'"workshop":true' in response.read()
-        for name in ("", "main.js", "station.mjs", "review.mjs", "three.js", "KU02.pdf", "KU02.dxf"):
+        for name in ("", "main.js", "customer.js", "station.mjs", "review.mjs", "three.js", "KU02.pdf", "KU02.dxf"):
             connection.request("GET", "/drawing/" + name)
             response = connection.getresponse()
             content = response.read()

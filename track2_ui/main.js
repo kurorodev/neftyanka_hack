@@ -1,3 +1,4 @@
+import {customerCatalogue} from './customer.js';
 import {sampleScan,scanMembers} from './station.mjs';
 import {audit,dimensionChecks,matchElevation,pipeEnds,projectPoint,snapOrigin,changedFrame} from './review.mjs';
 import * as T from 'three';
@@ -39,23 +40,25 @@ function payload(){
  const shift=p=>p&&p.map((v,i)=>v-doc.zero[i]);
  return {scale:doc.scale,elements:doc.zero?doc.elements.map(e=>({...e,a:shift(e.a),b:shift(e.b)})):doc.elements};
 }
-const paramNames={kind:'Тип',rise:'Перепад',level:'Z',height:'Высота',depth:'Профиль',width:'Ширина',diameter:'Ø'};
+const paramNames={web:'Стенка',flange:'Полка',kind:'Тип',rise:'Перепад',level:'Z',height:'Высота',depth:'Профиль',width:'Ширина',diameter:'Ø'};
 function updateSources(){
  for(const e of doc.elements){
   const stated=[];
   const assumed=[];e.provenance={};
   const modelKind=e.origins?.kind||(e.drawn?'обводка вручную':e.bulk?'назначено по слою':e.floor!==undefined?'план DXF':'слой DXF');
   e.provenance.kind=modelKind;
-  e.provenance.xy=e.trimmed?'торцы по контуру PDF':e.vector?'вектор PDF':e.drawn?'обводка вручную':'DXF';
+  e.provenance.xy=e.dwg|| (e.trimmed?'торцы по контуру PDF':e.vector?'вектор PDF':e.drawn?'обводка вручную':'DXF');
   if(e.drawn)stated.push(e.trimmed?'Торцы по контуру PDF':e.vector?'Линия PDF':'Обводка вручную');
   if(e.bulk)stated.push('Применено по слою');
-  if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
+  if(e.dwg)stated.push(e.dwg);
+  else if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
   if(e.origins?.kind)stated.push('Тип — '+e.origins.kind);
   for(const key of fields(e)){
    const label=paramNames[key];
    let origin;
    if(e.edited.includes(key))origin='вручную';
    else if(e.origins?.[key])origin=e.origins[key];
+   else if(e.dwg&&e.floor!==undefined)origin='геометрия DWG';
    else if(e.floor!==undefined&&!e.drawn)origin='слой DXF';
    else if(key==='level'&&(e.z||e.dz)&&doc.scale&&!e.manual)origin='координаты DXF';
    else if(key==='diameter'&&e.fromLayer)origin='слой DXF';
@@ -98,14 +101,19 @@ $('floor').onchange=()=>{
  if(!$('isolate').checked&&$('workspace').dataset.layout==='model')layout('both');
 };
 $('isolate').onchange=()=>{selected=-1;refresh(true)};
-async function load(file,page=0,large=true){
+customerCatalogue((title,data)=>{
+ if(busy||!confirmReset())return false;
+ run(()=>load({name:title},0,true,data));
+ return true;
+},save);
+async function load(file,page=0,large=true,prepared=null){
  status('Чтение чертежа…');
  const sample=!file;
  const raw=file||await (await fetch(large?'./KU02.dxf':'./rack.dxf')).blob();
  if(raw.size>16777216)throw Error('Файл больше 16 МиБ.');
  const pdf=file?.name.toLowerCase().endsWith('.pdf');
- if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
- const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
+ if(!prepared&&file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
+ const parsed=prepared||await request(pdf?'/pdf?page='+page:'/dxf',raw);
  elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
  platform=sample&&large;
  $('fuseDemo').hidden=$('offsetDemo').hidden=$('demoHint').hidden=!platform;
@@ -118,7 +126,7 @@ async function load(file,page=0,large=true){
  document.querySelector('[data-mode=scale]').disabled=!!doc.floors;
  if(doc.floors){
   Object.assign(names,doc.roles);
-  for(const z of doc.floors)$('floor').add(new Option('Отм. '+levelLabel(z),z));
+  for(const z of doc.floors)$('floor').add(new Option(prepared?levelLabel(z)+' … '+levelLabel(z+3000)+' м':'Отм. '+levelLabel(z),z));
   for(const [role,label] of Object.entries(doc.roles))if(![...$('kind').options].some(o=>o.value===role))$('kind').add(new Option(label,role));
  }else for(const e of doc.elements){e.fromLayer=!!e.diameter;parameters(e,e.kind)}
  selected=doc.elements.findIndex(e=>e.kind);
@@ -147,10 +155,13 @@ async function load(file,page=0,large=true){
    };
    $('pdfTools').append(b);
   }
+ }
+ if(pdf||(prepared&&!doc.floors)){
+  $('pdfTools').hidden=false;
   const zero=document.createElement('button');zero.textContent='Указать ноль XY';zero.id='zero';
   zero.onclick=()=>{setMode('zero');if($('workspace').dataset.layout==='model')layout('paper');paint()};
   $('pdfTools').append(zero);
-  if(doc.pdfLabels.length){
+  if(doc.pdfLabels?.length){
    const hint=document.createElement('p');
    hint.textContent='Чтобы перенести размер, выберите элемент и нажмите на выделенную подпись на плане.';
    $('pdfTools').append(hint);
@@ -168,6 +179,12 @@ async function load(file,page=0,large=true){
  }
  if(doc.floors)$('origin').textContent='Поэтажные планы DXF · '+doc.floors.length+' отметки · мм';
  box=[...base];layout(doc.floors?'model':'both');activate('props');setMode(doc.scale?'select':'scale');refresh(true);
+ if(prepared){
+  $('origin').textContent=doc.floors?'DWG · оси по поверхностям, мм':'DWG · фрагмент листа без калибровки';
+  if(doc.floors)activate('check');
+  status(doc.separate?'ТМ и КМ в исходных координатах. Общая привязка разделов не подтверждена.':doc.floors?'Оси из DWG · '+doc.elements.length+'. Перед сверкой проверьте координаты скана.':'Задайте масштаб по известному размеру и назначьте типы осей. Контуры не считаются конструкциями.');
+  return;
+ }
  status(doc.floors?'Поэтажный DXF · исходные отметки и сечения из имён слоёв. Учебный комплект, не для строительства.':sample?'Учебный проект · размеры профилей и высоты по шаблону':'Проверьте масштаб, типы и отметки перед экспортом.');
 }
 function confirmReset(){return !history.length||confirm('Заменить текущий план? Несохранённые изменения будут потеряны.')}
@@ -203,7 +220,7 @@ $('factor').onchange=e=>changeScale(+e.target.value);
 function fields(e){
  if(e.floor!==undefined&&e.kind){
   const dims=e.kind==='pipe'?['diameter']:['width','depth'];
-  return ['level',...dims,...(!e.b?['height']:['rise'])];
+  return ['level',...dims,...(e.web?['web','flange']:[]),...(!e.b?['height']:['rise'])];
  }
  return e.kind==='column'?['level','height','width','depth']:e.kind==='beam'?['level','width','depth','rise']:e.kind==='pipe'?['level','diameter','rise']:[];
 }
@@ -233,13 +250,15 @@ function inspect(){
  $('layers').previousElementSibling.textContent=doc.floors?'Состав модели':'Слои плана';
  $('remove').disabled=!e?.kind&&!e?.removed;
  $('remove').textContent=e?.removed?'Вернуть':'Исключить';
- const labels={rise:'Перепад, мм',level:!e?.b?'Низ, мм':'Ось Z, мм',height:'Высота, мм',width:'Ширина, мм',depth:'Высота профиля, мм',diameter:'Наружный Ø, мм'};
+ const labels={web:'Стенка, мм',flange:'Полка, мм',rise:'Перепад, мм',level:!e?.b?'Низ, мм':'Ось Z, мм',height:'Высота, мм',width:'Ширина, мм',depth:'Высота профиля, мм',diameter:'Наружный Ø, мм'};
  if(e)for(const key of fields(e)){
   const label=document.createElement('label'),input=document.createElement('input');
   label.textContent=labels[key];input.type='number';input.step='any';input.value=e[key];input.id=key;
   input.onchange=()=>{
    const value=input.valueAsNumber;
-   if(!Number.isFinite(value)||value<({rise:-1e6,width:30,depth:30,height:1,diameter:2}[key]??-1e7)||value>({rise:1e6,width:5000,depth:5000,height:1e6,diameter:10000}[key]??1e7)){
+   const section={...e,[key]:value};
+   if((e.web&&(section.web<.1||section.flange<.1||section.web>=section.width||section.flange*2>=section.depth))||
+      !Number.isFinite(value)||value<({rise:-1e6,width:30,depth:30,height:1,diameter:2}[key]??-1e7)||value>({rise:1e6,width:5000,depth:5000,height:1e6,diameter:10000}[key]??1e7)){
     status('Недопустимый размер или отметка',true);input.value=e[key];return
    }
    remember();e[key]=value;if(e.origins)delete e.origins[key];if(key==='level')e.manual=true;
@@ -352,7 +371,7 @@ function paint(){
    }
    svg('line',{...attrs,stroke:ink,'stroke-width':unit*(sel?4:e.kind?2.4:1),'stroke-dasharray':e.kind?'none':unit*5});
    svg('line',{...attrs,stroke:'transparent','stroke-width':unit*10});
-  }else svg('circle',{cx:e.a[0],cy:-e.a[1],r:doc.floors?Math.max(unit*1.6,e.width/2):Math.max(e.r||0,unit*5),fill:e.kind?ink:'white',stroke:sel?'#003c87':'#435b74','stroke-width':unit*1.5,'data-id':i});
+  }else svg('circle',{cx:e.a[0],cy:-e.a[1],r:doc.floors?Math.max(unit*1.6,(e.kind==='pipe'?e.diameter:e.width)/2):Math.max(e.r||0,unit*5),fill:e.kind?ink:'white',stroke:sel?'#003c87':'#435b74','stroke-width':unit*1.5,'data-id':i});
  }
  if(doc.floors){
   const cols=doc.elements.filter(e=>e.kind==='column');
@@ -411,7 +430,7 @@ function anchor(event){
  if(mode==='select'||!$('snap').checked||event.altKey)return raw;
  let nearest=raw,limit=9/plan.getScreenCTM().a;
  if(mode==='zero'){
-  nearest=snapOrigin(raw,doc.vectorLines,limit);
+  nearest=snapOrigin(raw,doc.vectorLines||[],limit);
   if(nearest!==raw)limit=Math.hypot(raw[0]-nearest[0],raw[1]-nearest[1]);
  }
  for(const e of doc.elements){
@@ -498,7 +517,7 @@ plan.onpointerup=()=>{
   const length=Math.hypot(d.p[0]-first[0],d.p[1]-first[1]);if(!length)return;
   if(mode==='scale'){calibration=length;$('cal').showModal();$('distance').focus();return}
  }
- if(doc.elements.length>=5000){status('Достигнут лимит в 5000 элементов.',true);return}
+ if(doc.elements.length>=6000){status('Достигнут лимит в 6000 элементов.',true);return}
  remember();
  const e={a:first||d.p,b:first?d.p:null,layer:(d.vector?'PDF · ':'Вручную · ')+names[mode],z:0};
  parameters(e,mode);e.drawn=true;if(d.vector)e.vector=d.vector;
@@ -601,7 +620,8 @@ function renderModel(reset){
    const v=axis.clone().normalize(),u=e.b?new T.Vector3(-v.y,v.x,0).normalize():new T.Vector3(1,0,0);
    const normal=new T.Vector3().crossVectors(v,u);
    const basis=new T.Matrix4().makeBasis(u,normal,v);
-   for(const [w,h,dy] of [[e.width,10,(e.depth-10)/2],[e.width,10,-(e.depth-10)/2],[10,e.depth-20,0]]){
+   const t=e.flange||10;
+   for(const [w,h,dy] of [[e.width,t,(e.depth-t)/2],[e.width,t,-(e.depth-t)/2],[e.web||10,e.depth-2*t,0]]){
     const mesh=add(new T.BoxGeometry(w,h,len));
     mesh.quaternion.setFromRotationMatrix(basis);mesh.position.addScaledVector(normal,dy);
    }

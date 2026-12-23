@@ -174,8 +174,8 @@ def number(value, lower=-1e10, upper=1e10):
 
 def model(plan):
     scale = number(plan["scale"], 1e-8, 1e7)
-    if not 1 <= len(plan["elements"]) <= 5000:
-        raise ValueError("Нужно от 1 до 5000 элементов.")
+    if not 1 <= len(plan["elements"]) <= 6000:
+        raise ValueError("Нужно от 1 до 6000 элементов.")
     objects = []
     for i, e in enumerate(plan["elements"], 1):
         kind = e["kind"]
@@ -209,8 +209,16 @@ def model(plan):
                 x = np.cross([0, 0, 1], axis)
                 x /= np.linalg.norm(x)
             steel = kind in ("beam", "column")
-            o.update(profile="I" if steel else "box", size=[number(e["width"], 30, 5000)/1000,
-                                        number(e["depth"], 30, 5000)/1000-(.01 if steel else 0), length],
+            width = number(e["width"], 30, 5000)/1000
+            depth = number(e["depth"], 30, 5000)/1000
+            if steel and "web" in e and "flange" in e:
+                web = number(e["web"], .1, 5000)/1000
+                flange = number(e["flange"], .1, 2500)/1000
+                if web >= width or flange*2 >= depth:
+                    raise ValueError(f"Элемент {i} — проверьте толщины двутавра.")
+                o.update(web=web, flange=flange)
+            o.update(profile="I" if steel else "box",
+                     size=[width,depth-(o.get("flange",.01) if steel else 0),length],
                      basis=np.column_stack([x, np.cross(axis, x), axis]).tolist())
         objects.append(o)
     if not objects:
@@ -314,7 +322,7 @@ def bundle(plan):
             review = dict(plan["review"], scale=plan["scale"], elements=[])
             for i, e in enumerate(plan["elements"], 1):
                 evidence = {k:e[k] for k in ("kind","layer","provenance","assumed","conflicts",
-                                              "suggestions","projection","edited","pdfEvidence","vector") if k in e}
+                                              "suggestions","projection","edited","pdfEvidence","vector","dwg","web","flange") if k in e}
                 review["elements"].append(dict(id=i, **evidence))
             z.writestr("review.json", json.dumps(review, ensure_ascii=False, indent=2))
         z.writestr("schedule.csv", csvbuf.getvalue().encode("utf-8-sig"))
@@ -389,7 +397,7 @@ def compare(scene, cloud):
     return results
 
 
-STATIC = {"/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+STATIC = {"/customer.js": "customer.js", "/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 
@@ -435,6 +443,28 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def customer(self, name):
+        import shutil
+        if not re.fullmatch(r"(?:index\.json|reference\.zip|[1-9]\d{0,3}\.(?:json|bin|gz))", name):
+            self.send_error(404)
+            return
+        root = UI.parent
+        build = root.parents[4] if root.parent.name == "Resources" and len(root.parents)>4 else root/"build"
+        file = build/"customer-dwg"/"catalogue"/name
+        if not file.is_file():
+            self.json({"error":"Локальный каталог DWG не подготовлен. См. README.md."},404)
+            return
+        with file.open("rb") as stream:
+            self.send_response(200)
+            self.send_header("Content-Type","application/octet-stream")
+            self.send_header("Content-Length",str(file.stat().st_size))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            if file.suffix == ".gz":
+                self.send_header("Content-Encoding","gzip")
+            self.end_headers()
+            shutil.copyfileobj(stream,self.wfile,1024*1024)
+
     def do_POST(self):
         if (not self.local() or self.headers.get("Origin") != "http://"+self.headers["Host"]
                 or self.headers.get("X-Track") != "2" or self.headers.get("Transfer-Encoding")):
@@ -447,6 +477,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Нужен непустой файл до 16 МиБ.")
             raw = self.rfile.read(size)
             url = urlsplit(self.path)
+            if url.path.startswith("/cad/"):
+                return self.customer(url.path[5:])
             with LOCK:
                 if url.path == "/dxf":
                     self.json(drawing(raw))

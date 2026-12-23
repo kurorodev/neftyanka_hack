@@ -350,16 +350,18 @@ def build(scene, objects):
                 raise ValueError("Expected I-section matching its stated length")
             # See viewer.html iSection(): the observed planes pass through
             # the middle of the symbolic flanges.
-            t = .010
-            if min(width, spacing) <= t:
+            t = positive(o.get("flange", .010))
+            web = positive(o.get("web", .010))
+            measured = "flange" in o and "web" in o
+            if width <= web or spacing <= t:
                 raise ValueError("Profile smaller than symbolic thickness")
-            profile = make("IfcIShapeProfileDef", ProfileType="AREA", ProfileName="I - indicative",
-                           OverallWidth=width, OverallDepth=spacing+t, WebThickness=t, FlangeThickness=t)
+            profile = make("IfcIShapeProfileDef", ProfileType="AREA", ProfileName="DWG I" if measured else "I - indicative",
+                           OverallWidth=width, OverallDepth=spacing+t, WebThickness=web, FlangeThickness=t)
             prop("FlangeSpacing", "IfcLengthMeasure", spacing)
             prop("FlangeWidth", "IfcLengthMeasure", width)
             prop("WidthFromTemplate", "IfcBoolean", o["method"] in ("trace","steel-gap","frame-inference"))
-            prop("ThicknessAssumed", "IfcBoolean", True)
-            prop("GeometryNote", "IfcText", "Web and flange thickness 10 mm for display only. Section unverified.")
+            prop("ThicknessAssumed", "IfcBoolean", not measured)
+            prop("GeometryNote", "IfcText", "DWG section dimensions. Verify against scan." if measured else "Web and flange thickness 10 mm for display only. Section unverified.")
         if kind not in ("bend", "shell", "reference") and not is_panel(o):
             solid = make("IfcExtrudedAreaSolid", profile, zero, direction([0, 0, 1]), length)
         if not reps:
@@ -512,7 +514,7 @@ def verify(path, scene, objects):
         elif o["type"]=="layout":
             np.testing.assert_allclose(np.ptp(vertices,axis=0),o["size"],atol=1.e-6)
         else:
-            np.testing.assert_allclose(np.ptp(vertices[:, :2], axis=0), np.array(o["size"][:2])+[0., .01 if o.get("profile")=="I" else 0.], atol=1e-6)
+            np.testing.assert_allclose(np.ptp(vertices[:, :2], axis=0), np.array(o["size"][:2])+[0., o.get("flange",.01) if o.get("profile")=="I" else 0.], atol=1e-6)
     expected = {(str(pid), str(o["id"])) for o in objects if o["type"] == "bend" or o.get("method") == "scan-link"
                 for pid in o["pipeIds"] if str(pid) in index}
     for joint in f.by_type("IfcRelConnectsPorts"):

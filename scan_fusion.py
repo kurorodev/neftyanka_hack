@@ -59,7 +59,9 @@ def fit_steel(o, cloud, *, support=False):
     """Fit the two web faces and outer flange faces of the same I-section as the IFC."""
     basis = np.asarray(o["basis"])
     width, spacing, length = o["size"]
-    half = (spacing+.010)/2
+    flange_t = o.get("flange",.010)
+    web_half = o.get("web",.010)/2
+    half = (spacing+flange_t)/2
     x, y, z = ((cloud-o["center"])@basis).T
     zone = (abs(z) < length*.46) & (abs(x) < width/2+.11) & (abs(y) < half+.11)
     x, y, z = x[zone], y[zone], z[zone]
@@ -70,8 +72,8 @@ def fit_steel(o, cloud, *, support=False):
     if dy is None:
         return row
     y = y-dy
-    web = abs(y) < half-.012
-    dx = paired_center(x[web], .005)
+    web = abs(y) < half-flange_t-.002
+    dx = paired_center(x[web], web_half)
     if dx is None or np.hypot(dx, dy) > .10:
         return row
     x = x-dx
@@ -79,7 +81,7 @@ def fit_steel(o, cloud, *, support=False):
     hits = np.zeros(len(x), dtype=bool)
     for sign in (-1, 1):
         flange = (abs(y-sign*half) < .005) & (abs(x) <= width/2+.004)
-        face = (abs(x-sign*.005) < .005) & web
+        face = (abs(x-sign*web_half) < .005) & web
         for match, lateral, span in [(flange, x, width), (face, y, spacing)]:
             if (match.sum() < 12 or len(np.unique(bins[match])) < 5
                     or np.ptp(lateral[match]) < .4*span):
@@ -87,7 +89,7 @@ def fit_steel(o, cloud, *, support=False):
             hits |= match
     if hits.sum() < max(60, .40*len(z)):
         return row
-    errors = np.where(web, abs(abs(x)-.005), abs(abs(y)-half))
+    errors = np.where(web, abs(abs(x)-web_half), abs(abs(y)-half))
     if support:
         row["indices"] = np.flatnonzero(zone)[hits]
     shift = basis[:, :2] @ [dx, dy] * 1000
