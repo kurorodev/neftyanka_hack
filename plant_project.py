@@ -54,7 +54,29 @@ def load(emit,rebuild=False,folder=FOLDER):
         if not can_build(folder):
             raise ValueError("Проверьте исходные файлы КУ-2")
         from plant_model import build
-        build(folder, progress=lambda text:emit("plant",text=text), reread=True)
+        # Geometry checks can take several minutes between progress messages.
+        from threading import Event, Lock, Thread
+        done, guard = Event(), Lock()
+        latest = "Подготовка КУ-2…"
+        def progress(text):
+            nonlocal latest
+            with guard:
+                latest = text
+                emit("plant",text=text)
+        def heartbeat():
+            while not done.wait(20):
+                try:
+                    with guard:
+                        emit("plant",text=latest)
+                except (ConnectionError,TimeoutError):
+                    return
+        worker = Thread(target=heartbeat,daemon=True)
+        worker.start()
+        try:
+            build(folder,progress=progress,reread=True)
+        finally:
+            done.set()
+            worker.join()
     if not available(folder):
         raise ValueError("Нужно подготовить локальный проект КУ-2")
     emit("plant",text="Загружаем площадку и модель IFC…")

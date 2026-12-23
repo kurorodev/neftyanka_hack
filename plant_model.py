@@ -76,6 +76,8 @@ def build(dest=DEST, width=14., margin=1.5, per_block=110000, *, progress=print,
     candidates = detect(points,origin,basis,seeds,meta,width,margin,progress=progress)
     progress(f"Объединяем {len(candidates)} кандидатов и проверяем по станциям…")
     objects = assemble(candidates,points,basis,meta,origin=origin)
+    from plant_relief import complete
+    complete(objects,points,basis,meta,progress)
     meta["processingSeconds"] = round(time.perf_counter()-start,2)
     progress(f"Сохраняем и проверяем IFC · {len(objects)} элементов…")
     export(dest/"Plant",points,origin,basis,objects,meta,Path(sys.executable))

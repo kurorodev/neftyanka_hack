@@ -800,6 +800,9 @@ body.empty #dropZone{min-height:132px}
 #online #paired,#online #workshop{margin-top:9px}
 @media(min-width:761px){body.empty #online #dropZone{padding-block:12px;margin-block:12px}}
 @media(max-width:1050px){header .actions{gap:3px}header .actions button{padding-inline:6px}}
+#plantZoom{display:grid;grid-template-columns:1fr 1fr;padding:0 10px 10px;gap:6px;margin:0}
+#plantZoom button{padding:7px 1px;font-size:13px;border-radius:2px}
+#plantNode{color:#ffcb83;border-color:#956a37}
 #plantButtons{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 14px}
 #plantButtons button{flex:1 1 152px;white-space:normal;height:auto;padding:8px}
 #plant{color:#ffbf69;border:1px solid #b5803b;background:#3d3228}
@@ -952,7 +955,8 @@ body.empty #dropZone{min-height:132px}
 <div id="projectList" class="desk"></div><div class="sub" id="stats"></div>
 <div class="row" id="totals"></div>
 <div class="row gap" id="actions3d"><button id="compare">Сравнить</button><button id="measure">Измерить</button></div>
-<div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="layout" id="layoutView" hidden style="grid-column:1/-1">Макет · гипотеза</button><button data-view="assembly" id="assembly" hidden style="grid-column:1/-1">Сборка · эскиз</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
+<div id="plantZoom" class="row gap" hidden><button id="plantNode">Узлы труб →</button><button id="plantAll">Вся площадка</button></div>
+<div class="gap" id="stages" hidden><div id="comparison" hidden><button data-view="before">До совмещения</button><button data-view="after">После</button></div><div id="stationsLegend" hidden></div><div id="presets"><button id="refined" data-view="refined" style="grid-column:1/-1" hidden>Подсветить уточнения</button><button data-view="layout" id="layoutView" hidden style="grid-column:1/-1">Макет · гипотеза</button><button data-view="assembly" id="assembly" hidden style="grid-column:1/-1">Сборка · эскиз</button><button data-view="envelope" id="envelope" hidden style="grid-column:1/-1">Здание</button><button data-view="overview" id="overview" hidden>Общий вид</button><button data-view="points">Точки</button><button data-view="labels">Классы</button><button data-view="model">Модель</button><button data-view="network" id="network" hidden>Трубы и каркас</button><button data-view="relief" id="relief" hidden>Поверхности</button></div><div id="detailNote" class="gap" hidden></div><div id="legend" hidden></div></div></section>
 <section id="blocks" hidden><h2>Блоки площадки</h2><select id="tileSelect" aria-label="Блок площадки"></select>
 <button class="wide gap" id="pairBlock" hidden></button>
 <button class="wide gap" id="wallBlock" hidden></button>
@@ -1245,7 +1249,40 @@ function layerOf(o){
  if(o.type==='pipe'&&data?.layout?.outside?.includes(o.id))return 'outside';
  return !o.previewOnly&&o.footprint?.broad?(o.type==='wall'?'vertical':'horizontal'):o.type;
 }
+// Cells are in the same row-major order as the IFC triangle set.
+function surveyMesh(o,start=0,lines=null){
+ const f=o.footprint, [rows,cols]=f.shape, mask=new Uint8Array(rows*cols);
+ for(const [a,b,c,d] of f.rects)for(let x=a;x<c;x++)mask.fill(1,x*cols+b,x*cols+d);
+ const k=f.axis,i=(k+1)%3,j=(k+2)%3;
+ const u=mul(column(o.basis,i),o.size[i]/rows),v=mul(column(o.basis,j),o.size[j]/cols);
+ const normal=mul(column(o.basis,k),.001);
+ const out=lines?null:new Float32Array(f.occupied*24);
+ const order=[0,1,2,0,2,3];
+ let cell=0;
+ for(let a=0;a<mask.length;a++){
+  if(!mask[a])continue;
+  const x=Math.floor(a/cols),y=a%cols;
+  if(lines){
+   const first=start+cell*6;
+   if(!y||!mask[a-1])lines.push(first,first+1);
+   if(!mask[a+cols])lines.push(first+1,first+2);
+   if(y===cols-1||!mask[a+1])lines.push(first+2,first+5);
+   if(!mask[a-cols])lines.push(first+5,first);
+  }else{
+   const h=f.offsetsMM[cell];
+   for(let b=0;b<6;b++){
+    const corner=order[b],offset=cell*24+4*b;
+    const dx=x+(corner===1||corner===2?1:0)-rows/2,dy=y+(corner>=2?1:0)-cols/2;
+    for(let n=0;n<3;n++)out[offset+n]=o.center[n]+dx*u[n]+dy*v[n]+h[corner]*normal[n];
+    out[offset+3]=k===2?1.14:1.04;
+   }
+  }
+  cell++;
+ }
+ return out;
+}
 function planeMesh(o){
+ if(o.footprint.offsetsMM)return surveyMesh(o);
  const {axis,shape,initialRects,addedRects}=o.footprint,
        rects=initialRects?initialRects.concat(addedRects):o.footprint.rects,i=(axis+1)%3,j=(axis+2)%3;
  const u=mul(column(o.basis,i),o.size[i]),v=mul(column(o.basis,j),o.size[j]);
@@ -1390,6 +1427,7 @@ function outlinePlane(o,start,out){
 // Reuse the model's vertex and ID buffers. Wireframe adds longitudinal
 // isolines, never the diagonals from triangulation.
 function cadEdges(o,start,end,lines,wire){
+ if(o.footprint?.offsetsMM){surveyMesh(o,start,lines);return}
  if(o.footprint){outlinePlane(o,start,lines);return}
  if(o.type==='pipe'||o.type==='shell'||o.type==='bend'){
   const stride=o.type==='pipe'?12:6;
@@ -1427,7 +1465,7 @@ function drawRanges(obj,kind,filter){
 }
 function objectMesh(type,infill=false){
  const objects=data.objects.filter(o=>layerOf(o)===type&&(o.method==='steel-gap')===infill);
- const size=o=>o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:o.type==='pipe'?384:o.profile==='I'?108:36;
+ const size=o=>o.footprint?.offsetsMM?o.footprint.occupied*6:o.footprint?(o.footprint.initialRects?o.footprint.initialRects.length+o.footprint.addedRects.length:o.footprint.rects.length)*6:type==='shell'?192*6:type==='bend'?24*32*6:o.type==='pipe'?384:o.profile==='I'?108:36;
  const total=objects.reduce((n,o)=>n+size(o),0);
  if(!total)return;
  const vertices=new Float32Array(total*4),ids=new Float32Array(total);
@@ -1674,7 +1712,7 @@ function persistLayers(){
   localStorage.setItem(storageKey,JSON.stringify({layers,glass:$('glass').checked,preset:document.querySelector('#stages .active')?.dataset.view}));
  }catch{}
 }
-function layerStorageKey(){return 'axis.layers.v1:'+JSON.stringify([data.name,data.stations,data.sampled,data.origin,Object.keys(layers)])+(data.run?.architecture?.grid?':detail':'')}
+function layerStorageKey(){return 'axis.layers.v1:'+JSON.stringify([data.name,data.stations,data.sampled,data.origin,Object.keys(layers)])+(data.run?.architecture?.grid?':detail':'')+(data.tiling?.completion?':survey':'')}
 function restoreLayers(){
  storageKey=layerStorageKey();
  try{
@@ -1808,7 +1846,8 @@ $('home').onclick=()=>{
  homeBackup={camera:viewpoint(),historyViews,homeSpan,layers:{...layers},hidden,glass:$('glass').checked,query:$('search').value,scope:$('scope').value,selected,preset:document.querySelector('#stages .active')?.dataset.view};
  useHistory();$('undoView').hidden=false;
  hidden=new Set();$('glass').checked=false;resetFilters();
- setLayers(initialLayers,initialPreset);angle=.61;pitch=.55;orientAssembly();$('slice').value=1000;
+ setLayers(initialLayers,initialPreset);angle=data.plant?-.38:.61;pitch=data.plant ? .81 : .55;
+ if(data.plant){$('tileSelect').value='';$('plantNode').textContent='Узлы труб →'}orientAssembly();$('slice').value=1000;
  fit();list();select(null);persistLayers();
 };
 $('undoView').onclick=()=>{
@@ -1868,7 +1907,7 @@ function arrangeWorkspace(){
  for(const [id,host] of Object.entries({
   upload:'fileTools',undo:'fileTools',home:'fileTools',fit:'cursorTools',
   iso:'angles',top:'angles',front:'angles',compare:'analysisTools',measure:'analysisTools',
-  info:'selectionSlot',stats:'numbers',totals:'numbers',stages:'viewSettings',cutPlane:'clipping'
+  info:'selectionSlot',stats:'numbers',totals:'numbers',stages:'viewSettings',plantZoom:'viewSettings',cutPlane:'clipping'
  }))dock(id,host,wide);
  if(!desktop.matches)$('inspector').before($('info'));
  for(const id of ['iso','top','front','compare','measure'])$(id).title=$(id).textContent;
@@ -1933,6 +1972,11 @@ function refreshProject(){
 }
 function addDimensions(o){
  const fields=[['Слой',types[layerOf(o)]],['Видимость',hidden.has(o.id)?'Скрыт':'Включён'],['Входит в IFC',$('ifc').hidden?'Нет файла':ifcIds.has(o.id)?'Да':'Нет']];
+ if(o.tileCheck&&['survey-grid','section-vote'].includes(o.method)){
+  fields.push(['Метод',o.method==='survey-grid'?'Сетка отметок':'Поиск по сечениям'],
+              ['Контрольных точек',format(o.tileCheck.points)],
+              ['Медиана на контроле',(1000*o.tileCheck.median).toFixed(1).replace('.',',')+' мм']);
+ }
  if(o.radius)fields.push(['Диаметр',Math.round(o.radius*2000)+' мм']);
  if(o.length)fields.push(['Длина',o.length.toLocaleString('ru-RU',{maximumFractionDigits:3})+' м']);
  if(o.area)fields.push(['Площадь',o.area.toLocaleString('ru-RU',{maximumFractionDigits:2})+' м²']);
@@ -1942,11 +1986,11 @@ function addDimensions(o){
  if(o.type==='pipe')$('info').querySelector('.dimensions').hidden=true;
 }
 const groups={outside:'Трубы за границами макета',pipe:'Трубы',bend:'Отводы',shell:'Цилиндрические стенки',column:'Колонны',beam:'Балки',wall:'Вертикали',slab:'Горизонтали',vertical:'Крупные вертикали',horizontal:'Крупные горизонтали'};
-function appendToTree(btn,o,off){
+function appendToTree(btn,o,off,branches){
  const tree=$('items');
  if(!desktop.matches){tree.append(btn);return}
  const kind=layerOf(o);
- let group=tree.querySelector('details[data-group="'+kind+'"]');
+ let group=branches.get(kind);
  if(!group){
   group=document.createElement('details');group.dataset.group=kind;
   const heading=document.createElement('summary');
@@ -1964,7 +2008,7 @@ function appendToTree(btn,o,off){
    if(e.target.tagName==='INPUT')return;
    if(group.open)expanded.delete(kind);else expanded.add(kind);
   };
-  group.append(heading);tree.append(group);
+  group.append(heading);tree.append(group);branches.set(kind,group);
  }
  group.querySelector('summary small').textContent=group.childElementCount;
  btn.classList.toggle('dim',off||hidden.has(o.id));
@@ -2337,6 +2381,8 @@ const viewDescriptions={
  assembly:'Серым показана сетка скана, охрой — предполагаемые участки каркаса. Основной IFC содержит только распознанные элементы.',
  envelope:'Основные плоскости здания, трубы и каркас.',
  overview:'Рельеф скана с распознанными объектами.',
+ network:'Прямые участки, отводы, балки и колонны без сетки и поверхностей.',
+ relief:'Измеренные поверхности IFC. Назначение и толщина не определены.',
  points:'Исходные точки без разметки.',
  labels:'Цвет каждой точки соответствует её классу.',
  model:'Распознанная геометрия без фона скана.',
@@ -2421,7 +2467,9 @@ function draw(pick=false){
    $('visualStyle').title=unavailable?'Стиль доступен для обычной геометрии модели':'Визуальный стиль модели';
   }
  }
- gl.uniform1i(U.outlined,style==='edges'?1:0);
+ // At site scale a single screen pixel can cover a whole pipe diameter.
+ const showEdges=style==='edges'&&(!data.plant||span/h<.075);
+ gl.uniform1i(U.outlined,showEdges?1:0);
  if(!pick)$('layoutTag').hidden=!layers.layout||!!tool||!!mode;
  const split=tool==='compare',scan=tool==='measure'||mode==='points'||mode==='labels';
  gl.uniform1f(U.highlight,mode==='detail'?tourState.object.id:mode?0:toolView?.detail?.id||selected||0);
@@ -2442,6 +2490,7 @@ function draw(pick=false){
   gl.bindVertexArray(obj.vao);
   gl.uniform1i(U.mode,pick?3:obj.type==='context'?5:cloud?((mode||tool)?(mode==='labels'?4:1):classView||route?.detail?4:1):obj.type==='site'?2:detailView&&['vertical','horizontal','slab','wall'].includes(obj.type)?6:0);
   gl.uniform3fv(U.color,obj.variant==='infill'?[.29,1,.75]:obj.type==='guide'?[1,.77,.26]:colors[obj.type]||[1,1,1]);
+  if(data.plant&&(obj.type==='pipe'||obj.type==='bend'))gl.uniform3fv(U.color,[1,.84,.59]);
   if(obj.type==='layout'){
    gl.uniform3fv(U.color,layoutPalette[obj.variant]);
    gl.uniform2f(U.deckAxis,data.basis[0][0],data.basis[1][0]);
@@ -2482,7 +2531,7 @@ function draw(pick=false){
   }else{
    const wire=style==='wire';
    if(!wire)drawRanges(obj,'faces',!mode);
-   if(wire||(!pick&&style==='edges')){
+   if(wire||(!pick&&showEdges)){
     if(!pick){
      gl.uniform1i(U.mode,wire?9:8);
      gl.uniform3fv(U.color,wire?colors[obj.type]||[.8,.85,.9]:[.052,.07,.092]);
@@ -2530,6 +2579,7 @@ function fit(){
  resetZoom();
  const available=Math.max(1,canvas.clientWidth);
  span=Math.max(.5,(max[1]-min[1])*1.34,(max[0]-min[0])*1.18*canvas.clientHeight/available);
+ if(data.plant)span=1.07*Math.max(.5,max[1]-min[1],(max[0]-min[0])*canvas.clientHeight/available);
  const demo=tourState?.mode==='layout';
  if(demo||(!tourState&&((assemblyVertices&&layers.surface)||layers.layout)&&!layers.cloud&&!layers.context)){
   const lo=[Infinity,Infinity,Infinity],hi=mul(lo,-1);
@@ -3029,7 +3079,7 @@ function select(id){
       o.footprint?o.area.toFixed(2)+' м² · '+Math.round(100*o.footprint.occupied/o.footprint.shape[0]/o.footprint.shape[1])+'% сетки'+
        '<br>Габариты '+o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м'+
        (o.footprint.addedCells?'<br>Уточнение +'+o.footprint.addedArea.toFixed(2)+' м² · '+format(o.footprint.extraSupport)+' точек':'')+
-       '<br><small>Толщина неизвестна. '+(o.levelCheck?'Открытая поверхность в IFC · '+planeElevation(o):o.method==='joint-plane'?'В IFC · открытая поверхность, Z '+(o.center[2]+data.origin[2]).toFixed(3)+' м. Рядом трубы #'+o.nearPipes.join(' и #'):o.footprint.neighbours.length?'В IFC · примыкания '+o.footprint.neighbours.map(n=>'#'+n.id+' (≈'+n.shared.toFixed(1)+' м)').join(', '):'Стыки не подтверждены. В IFC не входит.')+'</small>':
+       '<br><small>Толщина неизвестна. '+(o.method==='survey-grid'?'В IFC · поверхность по измеренным отметкам. Назначение не определено.':o.levelCheck?'Открытая поверхность в IFC · '+planeElevation(o):o.method==='joint-plane'?'В IFC · открытая поверхность, Z '+(o.center[2]+data.origin[2]).toFixed(3)+' м. Рядом трубы #'+o.nearPipes.join(' и #'):o.footprint.neighbours.length?'В IFC · примыкания '+o.footprint.neighbours.map(n=>'#'+n.id+' (≈'+n.shared.toFixed(1)+' м)').join(', '):'Стыки не подтверждены. В IFC не входит.')+'</small>':
       o.size.filter(x=>x).map(v=>v.toFixed(2)).join(' × ')+' м';
   $('info').scrollTop=0;
   $('info').innerHTML='<button class="dismiss" title="Снять выделение (Esc)" aria-label="Снять выделение">×</button><b>'+types[o.type]+' № '+id+'</b> · '+(o.method==='cvae'?'cVAE':'Геометрия')+
@@ -3100,7 +3150,35 @@ function blockControls(grid){
  const picker=$('tileSelect'),next=$('sharedBlock');
  $('blocks').hidden=!grid;
  picker.replaceChildren();
+ $('plantZoom').hidden=true;
  if(!grid)return;
+ if(data.plant){
+  const byBlock=new Map();
+  for(const o of data.objects)if(o.type==='pipe'){
+   if(!byBlock.has(o.ownerBlock))byBlock.set(o.ownerBlock,[]);
+   byBlock.get(o.ownerBlock).push(o);
+  }
+  const dense=[...byBlock].sort((a,b)=>b[1].length-a[1].length).slice(0,10);
+  let current=0;
+  $('plantZoom').hidden=!dense.length;
+  $('plantNode').onclick=()=>{
+   if(route)$('backRoute').click();
+   remember();resetFilters();stopMotion();
+   const [code,parts]=dense[current++%dense.length];
+   picker.value=code;
+   $('plantNode').textContent='Узел '+code+' →';
+   focus=mul(parts.reduce((v,o)=>add(v,o.center),[0,0,0]),1/parts.length);
+   angle=-.95;pitch=.47;
+   span=grid.width*1.35*Math.max(1,canvas.clientHeight/canvas.clientWidth);
+   $('slice').value=1000;select(null);list();cut();
+  };
+  $('plantNode').textContent='Узлы труб →';
+  $('plantAll').onclick=()=>{
+   if(route)$('backRoute').click();
+   $('plantNode').textContent='Узлы труб →';current=0;
+   remember();angle=-.38;pitch=.81;picker.value='';picker.onchange();
+  };
+ }
  const tiles=[...grid.tiles].sort((a,b)=>b.objects-a.objects||b.points-a.points);
  picker.add(new Option('Вся площадка · '+tiles.length+' блоков',''));
  for(const t of tiles)picker.add(new Option(t.code+' · объектов '+t.objects+' · точек '+format(t.points),t.code));
@@ -3172,6 +3250,7 @@ function list(){
   review.onclick=()=>{select(next.id);$('zoom').click()};
  }
  $('items').replaceChildren();
+ const branches=new Map();
  const firstTypes=['pipe','bend','shell'];
  const ordered=firstTypes.flatMap(type=>data.objects.filter(o=>o.type===type))
   .concat(data.objects.filter(o=>o.profile&&!firstTypes.includes(o.type)),data.objects.filter(o=>!o.profile&&!firstTypes.includes(o.type)));
@@ -3191,7 +3270,7 @@ function list(){
    if(off)enableLayer(o);
    select(o.id);
    revealSelection();
-  };appendToTree(btn,o,off);
+  };appendToTree(btn,o,off,branches);
  }
  filterObjects();updateVisibility();
 }
@@ -3318,6 +3397,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
  for(const b of $('stages').querySelectorAll('button'))b.classList.remove('active');
  previewStations(config.alignment,run?.registration);
  stages.hidden=!data.semantic;
+ $('network').hidden=$('relief').hidden=!data.plant;
  $('overview').textContent=data.plant?'Сетка + IFC':'Общий вид';
  stages.querySelector('[data-view="model"]').textContent=data.plant?'Только IFC':'Модель';
  $('overview').hidden=!(data.patches||data.surface);
@@ -3361,6 +3441,9 @@ function show(scene,keepCamera=false,uploadedIfc=null){
    for(const button of options)button.classList.toggle('active',button.dataset.view===mode);
    for(const k of Object.keys(layers)){
     layers[k]=mode==='layout'?layoutKinds.includes(k):mode==='assembly'?['draft','surface','shell','pipe','bend','beam','column','vertical','horizontal'].includes(k):mode==='overview'?((k==='vertical'&&!!(data.tiling?.wallGrid?.added||run?.architecture?.grid?.wallGrid?.added))||(k==='horizontal'&&!!(data.tiling?.jointPlanes?.added||data.tiling?.levelGrid?.added||run?.architecture?.grid?.levelGrid?.added))||(['context','surface','shell','pipe','bend','beam','column'].includes(k)&&!(k==='surface'&&data.surface?.reference))):mode==='envelope'?['shell','pipe','bend','beam','column','vertical','horizontal'].includes(k):(mode==='model'||detailView)?['shell','pipe','bend','beam','column','vertical','horizontal','wall','slab'].includes(k):k==='cloud';
+    if(mode==='network')layers[k]=['pipe','bend','beam','column'].includes(k);
+    if(mode==='relief')layers[k]=['shell','vertical','horizontal','wall','slab'].includes(k);
+    if(mode==='overview'&&data.tiling?.completion&&['vertical','horizontal'].includes(k))layers[k]=true;
     if(k==='outside')layers[k]=!!layers.pipe&&mode!=='layout';
     if(inputs[k])inputs[k].checked=layers[k];
    }
@@ -3419,8 +3502,12 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   const t=data.tiling;
   $('stats').textContent=(t.stations.length?'Станций '+t.stations.length+' · ':'')+format(t.records)+' исходных точек · '+format(t.assigned)+' сопоставлено в выборке';
   if(data.plant){
-   const ratio=(100*t.assigned/t.sampled).toFixed(1).replace('.',',');
+   const ratio=(100*t.assigned/t.sampled).toFixed(2).replace('.',',');
    $('stats').textContent='К элементам отнесено '+ratio+'% рабочей выборки. На экране '+format(t.preview)+' точек и '+format(data.surface.triangles)+' треугольников сетки.';
+   if(t.completion){
+    const c=t.completion;
+    $('stats').textContent='Покрытие выборки · '+ratio+'% (было '+(100*c.baseAssigned/t.sampled).toFixed(2).replace('.',',')+'%). Второй проход добавил '+format(c.pipes)+' участков труб и '+format(Math.round(c.gridArea))+' м² поверхностей.';
+   }
    if(t.processingSeconds)$('stats').textContent+=' Расчёт до экспорта · '+durationText(t.processingSeconds);
   }
  }
@@ -3453,7 +3540,7 @@ function show(scene,keepCamera=false,uploadedIfc=null){
   list();draw();return
  }
  $('slice').value=1000;
- angle=data.plant?-.59:building ? .34 : .61;pitch=data.plant ? .69 : building ? .34 : .55;orientAssembly();fit();
+ angle=data.plant?-.38:building ? .34 : .61;pitch=data.plant ? .81 : building ? .34 : .55;orientAssembly();fit();
  if(!location.hash&&!document.body.dataset.import)restoreLayers();
  list();draw();
  if(location.hash==='#pairs'&&data.tiling&&!$('pairBlock').hidden)$('pairBlock').click();

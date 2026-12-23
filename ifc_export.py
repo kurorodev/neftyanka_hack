@@ -265,7 +265,11 @@ def build(scene, objects):
             fp = o["footprint"]
             prop("ObservedArea", "IfcAreaMeasure", positive(o["area"]))
             prop("GridCoverage", "IfcRatioMeasure", float(fp["occupied"]/np.prod(fp["shape"])))
-            if o.get("method") in ("wall-grid","level-grid"):
+            if o.get("method")=="survey-grid":
+                prop("HeldOutCells", "IfcInteger", int(o["tileCheck"]["checkedCells"]))
+                prop("MeasuredRelief", "IfcBoolean", True)
+                prop("FunctionConfirmed", "IfcBoolean", False)
+            elif o.get("method") in ("wall-grid","level-grid"):
                 audit = o["levelCheck"]
                 prop("CellsFromMultipleScans", "IfcInteger", int(o["sharedCells"]))
                 prop("HeldOutCells", "IfcInteger", int(audit["checkedCells"]))
@@ -481,7 +485,12 @@ def verify(path, scene, objects):
             mesh = element.Representation.Representations[0].Items[0]
             if not mesh.is_a("IfcTriangulatedFaceSet") or mesh.Closed is not False:
                 raise ValueError("Expected an open plane")
-            np.testing.assert_allclose(vertices[:,2],0.,atol=1e-6)
+            if o["method"]=="survey-grid":
+                expected_xyz,expected_faces = triangles(o)
+                np.testing.assert_allclose(mesh.Coordinates.CoordList,expected_xyz,atol=1e-7)
+                np.testing.assert_array_equal(mesh.CoordIndex,expected_faces+1)
+            else:
+                np.testing.assert_allclose(vertices[:,2],0.,atol=1e-6)
             faces = np.asarray(shape.geometry.faces).reshape(-1,3)
             a,b,c = vertices[faces].transpose(1,0,2)
             area = np.linalg.norm(np.cross(b-a,c-a),axis=1).sum()/2

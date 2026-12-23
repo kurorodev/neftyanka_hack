@@ -78,7 +78,15 @@ def triangles(o):
     k = fp["axis"]
     xy = uv*np.asarray(o["size"])[[(k+1)%3,(k+2)%3]]
     faces = inverse.reshape(-1,4)[:,[0,1,2,0,2,3]].reshape(-1,3)
-    return np.column_stack([xy,np.zeros(len(xy))]), faces
+    height = np.zeros(len(xy))
+    if "offsetsMM" in fp:
+        levels = np.asarray(fp["offsetsMM"],dtype=float)
+        if levels.shape!=(len(i),4) or not np.isfinite(levels).all():
+            raise ValueError("Invalid measured levels")
+        height[inverse.ravel()] = levels.ravel()*.001
+        if not np.allclose(height[inverse.ravel()],levels.ravel()*.001,atol=1e-8):
+            raise ValueError("Discontinuous grid corners")
+    return np.column_stack([xy,height]), faces
 
 
 def junction(a, b):
@@ -152,6 +160,13 @@ def trace_planes(objects):
 
 def is_panel(o):
     fp = o.get("footprint",{})
+    if o.get("method")=="survey-grid":
+        check = o.get("tileCheck",{})
+        n = fp.get("occupied",0)
+        return (n>=12 and len(fp.get("offsetsMM",[]))==n and check.get("points",0)>=12
+                and max(6,.38*n)<=check.get("checkedCells",0)<=n and check.get("median",1.)<=.011
+                and ((o.get("type")=="slab" and fp.get("axis")==2)
+                     or (o.get("type")=="wall" and fp.get("axis") in (0,1))))
     if o.get("method") in ("level-grid","wall-grid"):
         check = o.get("levelCheck",{})
         n = fp.get("occupied",0)

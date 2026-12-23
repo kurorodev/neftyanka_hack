@@ -360,6 +360,10 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
     preview = points[::step]
     meta.update(assigned=int(np.count_nonzero(ids)),preview=len(preview),
                 classes=dict(Counter(o["type"] for o in objects)))
+    if "completion" in meta:
+        extra = meta["completion"]
+        extra["pipeHits"] = sum(o["sampleHits"] for o in objects if o["method"]=="section-vote")
+        extra["gridHits"] = sum(o["sampleHits"] for o in objects if o["method"]=="survey-grid")
     data = dict(name=meta["source"],origin=origin,basis=basis,units="m",objects=objects,
                 sampled=len(points),status="unverified candidates",neural=WEIGHTS.is_file(),tiling=meta)
     raw = json.dumps(data,ensure_ascii=False,default=encode,allow_nan=False)
@@ -384,7 +388,7 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                 dense = o.get("denseCheck",{})
                 paired = [str(i) for pair in meta.get("wallPairs",[]) if o["id"] in pair["ids"]
                           for i in pair["ids"] if i!=o["id"]]
-                check = o.get("steelCheck",o.get("levelCheck",{}))
+                check = o.get("steelCheck",o.get("levelCheck",o.get("tileCheck",{})))
                 out.writerow([o["id"],o["type"],o["ownerBlock"],*np.round(origin+o["center"],4),
                               round(o["length"],4) if "length" in o else "",round(o["radius"],4) if "radius" in o else "",
                               o["sampleHits"],round(1000*median,2) if median is not None else "",

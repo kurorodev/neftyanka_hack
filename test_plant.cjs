@@ -30,6 +30,26 @@ async function test(){
    },mode)
    assert.deepEqual(visible,[mode==='overview',mode==='points',mode!=='points'])
   }
+  await p.evaluate(()=>document.querySelector('[data-view="network"]').click())
+  assert(await p.evaluate(()=>layers.pipe&&layers.column&&!layers.horizontal&&!layers.surface))
+  await p.evaluate(()=>document.querySelector('[data-view="relief"]').click())
+  assert(await p.evaluate(()=>!layers.pipe&&!layers.column&&layers.horizontal&&!layers.surface))
+  await p.evaluate(()=>{
+   document.querySelector('[data-view="model"]').click()
+   const o=data.objects.find(o=>o.method==='survey-grid')
+   if(data.tiling?.completion){
+    if(!o||objectVertices(o).length!==o.footprint.occupied*24)throw Error('Missing grid')
+    select(o.id)
+    if(!document.getElementById('info').textContent.includes('В IFC · поверхность'))throw Error('Missing grid info')
+    select(null)
+   }
+  })
+  await p.screenshot({path:'build/plant/ifc.png'})
+  await p.click('#plantNode')
+  assert(await p.evaluate(()=>!!$('tileSelect').value&&span<homeSpan))
+  await p.screenshot({path:'build/plant/node.png'})
+  await p.click('#plantAll')
+  assert(await p.evaluate(()=>!$('tileSelect').value&&span===homeSpan))
   await p.selectOption('#tileSelect',{index:1},{force:true})
   const archive=await p.evaluate(async()=>{
     const blob=await (await plantAsset('archive')).arrayBuffer()

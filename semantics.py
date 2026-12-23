@@ -40,7 +40,17 @@ def distance(points, o, basis):
         inside = ((uv >= -1e-9) & (uv <= 1+1e-9)).all(axis=1)
         shape = np.array(fp["shape"])
         bins = np.clip(np.floor(uv*shape).astype(int), 0, shape-1)
-        hit = footprint_mask(fp)[tuple(bins.T)]
+        mask = footprint_mask(fp)
+        hit = mask[tuple(bins.T)]
+        if "offsetsMM" in fp:
+            from plant_relief import interpolate
+            index = np.cumsum(mask.ravel()).reshape(mask.shape)-1
+            keep = inside & hit
+            error = np.full(len(points),np.inf)
+            offsets = np.asarray(fp["offsetsMM"])[index[tuple(bins[keep].T)]]
+            h = interpolate(offsets*.001,uv[keep]*shape-bins[keep])
+            error[keep] = abs(local[keep,axis]-h)
+            return error
         return np.where(inside & hit, abs(local[:,axis]), np.inf)
     q = abs(delta @ o.get("basis", basis))
     w, h, length = np.asarray(o["size"])/2
