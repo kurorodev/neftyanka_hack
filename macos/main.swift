@@ -28,6 +28,7 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let file = NSMenu(title: "Файл")
         menu.addItem(withTitle: file.title, action: nil, keyEquivalent: "").submenu = file
         file.addItem(withTitle: "Открыть скан…", action: #selector(openScan), keyEquivalent: "o").target = self
+        file.addItem(withTitle: "Чертежи", action: #selector(openDrawings), keyEquivalent: "O").target = self
         file.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let edit = NSMenu(title: "Правка")
         menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
@@ -101,14 +102,42 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc func openScan() {
-        view.evaluateJavaScript("document.getElementById('upload')?.click()")
+        view.evaluateJavaScript("""
+            document.getElementById('drawingDesk')?.close();
+            document.getElementById('upload')?.click();
+            """)
+    }
+
+    @objc func openDrawings() {
+        view.evaluateJavaScript("""
+            if (!document.getElementById('drawingDesk')?.open)
+                document.getElementById('openDrawing')?.click();
+            """)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Ось BIM"
+        alert.informativeText = message
+        alert.addButton(withTitle: "Продолжить")
+        alert.addButton(withTitle: "Отмена")
+        alert.beginSheetModal(for: window) { answer in completionHandler(answer == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if action.shouldPerformDownload && url.scheme == "blob" { decisionHandler(.download); return }
         let local = url.scheme == "http" && url.host == "127.0.0.1" && url.port == port
+        if action.shouldPerformDownload && (url.scheme == "blob" || local) {
+            decisionHandler(.download)
+            return
+        }
+        if local && action.targetFrame == nil && url.path == "/drawing/KU02.pdf" {
+            NSWorkspace.shared.open(Bundle.main.resourceURL!.appendingPathComponent("app/drawings/KU02.pdf"))
+            decisionHandler(.cancel)
+            return
+        }
         decisionHandler(local || url.absoluteString == "about:blank" ? .allow : .cancel)
     }
 
@@ -177,9 +206,26 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let status = value as? String ?? ""
             if status.contains("Готово") && status.contains("IFC") {
                 print(status)
-                NSApp.terminate(nil)
+                self.openDrawings()
+                self.checkDrawings(45)
             } else if retries == 0 || error != nil { self.fail("Import failed \(status)") }
             else { DispatchQueue.main.asyncAfter(deadline: .now()+1) { self.checkImport(retries-1) } }
+        }
+    }
+
+    private func checkDrawings(_ retries: Int) {
+        view.evaluateJavaScript("""
+            (() => {
+                const d = document.getElementById('drawingFrame')?.contentDocument;
+                return d?.querySelector('#counts')?.textContent?.includes('455') &&
+                       !!d.querySelector('#view canvas') && d.querySelector('#overlayScan')?.disabled === false;
+            })()
+            """) { value, error in
+            if value as? Bool == true {
+                print("Drawing workspace and scan bridge OK")
+                NSApp.terminate(nil)
+            } else if retries == 0 { self.fail(error?.localizedDescription ?? "Drawing workspace failed") }
+            else { DispatchQueue.main.asyncAfter(deadline: .now()+1) { self.checkDrawings(retries-1) } }
         }
     }
 
