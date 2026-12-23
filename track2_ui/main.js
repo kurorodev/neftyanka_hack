@@ -1009,4 +1009,25 @@ function showReport(){
  saveReport.onclick=()=>save(new Blob(['\ufeff'+csv.map(row=>row.join(';')).join('\r\n')],{type:'text/csv'}),'Track2-Check.csv');
  container.append(saveReport);
 }
-run(()=>load());
+async function openKm2(){
+ const button=$('km2');
+ button.textContent='Открываем КМ2…';
+ status('Загрузка демонстрационной модели КМ2…');
+ try{
+  const [response,{showCad}]=await Promise.all([fetch('./KM2.scene'),import('./cad.mjs')]);
+  if(!response.ok)throw Error('Не удалось открыть демо КМ2.');
+  showCad(await response.json(),'КМ2 · Металлоконструкции · Демо DWG');
+  status('Демо КМ2 закрыто. Исходный план сохранён в окне.');
+ }finally{button.textContent='Демо КМ2'}
+}
+function requestedDemo(){
+ if(!station?.demoRequested||busy)return;
+ station.demoRequested=false;
+ run(openKm2);
+}
+if(station?.km2){
+ $('km2').hidden=false;
+ $('km2').onclick=()=>run(openKm2);
+ window.addEventListener('km2demo',requestedDemo);
+}
+run(()=>load()).then(requestedDemo);

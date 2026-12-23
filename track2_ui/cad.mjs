@@ -74,7 +74,7 @@ export function showCad(data,name,download,scan,align){
   groups.get(part.layer).push(m);
  }
  const dim=b=>b.getSize(new T.Vector3()).toArray().map(fmt).join(' × ')+' мм';
- const count=()=>$('#totalCad').textContent='Видимые слои · '+meshes.filter(m=>m.visible).length+' из '+meshes.length;
+ const count=()=>$('#totalCad').textContent='Объекты · '+meshes.filter(m=>m.visible).length+' из '+meshes.length;
  count();$('#sizeCad').textContent='Габариты по X, Y, Z\n'+dim(bounds);
  $('#omittedCad').textContent='Поверхности из DWG. Без оболочек: '+data.skipped+'. Пропущено сложных оболочек: '+data.omitted+'. Экспорт включает все слои без отсечения.';
  for(const [layer,items] of [...groups].sort((a,b)=>b[1].length-a[1].length)){

@@ -1,5 +1,6 @@
 """Create the self-contained Apple Silicon application. Run with Python 3.12."""
 import hashlib
+import os
 import platform
 import json
 import plistlib
@@ -11,7 +12,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 BUILD = ROOT / "build/mac"
-APP = BUILD / "OsBIM.app"
+DEMO = os.environ.get("OSBIM_KM2_DEMO") == "1"
+APP = BUILD / ("OsBIM-Demo.app" if DEMO else "OsBIM.app")
 SPARKLE = BUILD / "sparkle"
 FEED = "https://raw.githubusercontent.com/kurorodev/neftyanka_hack/feature/macos-desktop/macos/appcast.xml"
 ACCOUNT = "org.kurorodev.osbim.updates"
@@ -82,6 +84,8 @@ def build():
     (code / "drawings").mkdir()
     for name in ("KU02.dxf", "KU02.pdf", "Review-plan.dxf", "Review-front.dxf"):
         shutil.copy2(ROOT / "drawings" / name, code / "drawings")
+    if DEMO:
+        shutil.copy2(ROOT / "drawings/KM2.scene", code / "drawings/KM2.scene")
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, code)

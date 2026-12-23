@@ -918,6 +918,7 @@ body.empty #dropZone{min-height:132px}
    <small>LAS · LAZ · PLY · XYZ · TXT &nbsp; / &nbsp; до 256 МиБ</small>
   </div>
   <small>Один участок до 250 м по каждой оси. Ось Z направлена вверх. Для текста — X Y Z через пробелы, без заголовка.</small>
+  <button id="startKm2" class="wide gap primary" hidden>Демо КМ2 · 3D-модель из DWG</button>
   <button id="paired" class="wide gap" hidden>Тестовый скан КУ-02 · для сверки с чертежом</button>
   <button id="workshop" class="wide gap" hidden>Открыть тестовый цех</button>
   <button id="example" class="wide gap" hidden>Реальный скан · участок S008</button>
@@ -3878,6 +3879,7 @@ if(config.local){
  let scanVersion=0;
  const scanIds=new WeakMap();
  window.station={
+  km2:config.km2,
   close:()=>desk.close(),
   scan:()=>{
    if(!data||!points?.length||document.body.dataset.import)return null;
@@ -3895,6 +3897,12 @@ if(config.local){
    await importCloud(file,'paired');
   }catch{fileError('Не удалось открыть учебный скан КУ-02.')}
   finally{$('paired').disabled=false}
+ };
+ $('startKm2').hidden=!config.km2;
+ $('startKm2').onclick=()=>{
+  window.station.demoRequested=true;
+  $('startDrawing').click();
+  frame.contentWindow.dispatchEvent(new Event('km2demo'));
  };
  $('openDrawing').onclick=$('startDrawing').onclick=()=>{
   if(data&&!$('importBox').hidden)closeImport();

@@ -364,6 +364,9 @@ STATIC = {"/cad.mjs": "cad.mjs", "/station.mjs": "station.mjs", "/review.mjs": "
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 
+KM2_DEMO = UI.parent / "drawings" / "KM2.scene"
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, data, mime, status=200):
         self.send_response(status)
@@ -384,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not self.local():
             self.send_error(403)
+        elif path == "/KM2.scene" and KM2_DEMO.is_file():
+            self.send(KM2_DEMO.read_bytes(), "application/json")
         elif path in STATIC:
             mime = {"/": "text/html; charset=utf-8", "/style.css": "text/css"}.get(path, "text/javascript")
             self.send((UI / STATIC[path]).read_bytes(), mime)

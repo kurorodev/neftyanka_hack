@@ -140,6 +140,7 @@ def page(embedded=None):
     info = dict(total=TOTAL, stations={name: s.count for name, s in STATIONS.items()}, scenes=embedded)
     if embedded is None:
         info.update(local=True, example=(ROOT/"Track1-S008.ply").is_file(),
+                    km2=(ROOT/"drawings/KM2.scene").is_file(),
                     workshop=(ROOT/"Sample-workshop.laz").is_file(),
                     siteReview=(ROOT/"Track1-Site.html").is_file(),
                     frameReview=(ROOT/"Track1-Frame.html").is_file(),
