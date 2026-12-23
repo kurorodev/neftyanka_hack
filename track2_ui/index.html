@@ -5,10 +5,13 @@
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"./three.js"}}</script>
 <script type="module" src="./main.js"></script></head>
-<body>
+<body class="noPlan">
 <header><strong><svg width="29" height="29" viewBox="0 0 40 40" fill="none" stroke="#76cfff" stroke-width="4"><ellipse cx="20" cy="20" rx="11" ry="17" transform="rotate(35 20 20)"/><path d="M1 20h38"/></svg>Ось BIM</strong><button id="backScan" hidden>← Скан</button><span id="trackLabel">Трек 2</span><b id="name"></b>
 <button id="km2" hidden>Демо КМ2</button><button id="demo">КУ-02</button><button id="simple">Эстакада</button><button id="open">DWG / DXF / PDF</button><button id="export" class="primary">Экспорт проекта ↓</button></header>
 <input hidden id="drawing" type="file" accept=".dwg,.dxf,.pdf"><input hidden id="cloud" type="file" accept=".xyz,.txt">
+<section id="choosePlan"><h2>Открыть чертёж</h2>
+<button id="chooseDrawing" class="primary">Выбрать DWG, DXF или PDF</button>
+<p>Учебные примеры доступны в верхней панели.</p></section>
 <main>
 <div id="workarea">
 <div id="views"><button data-layout="paper">Чертёж</button><button data-layout="both">План + 3D</button><button data-layout="model">3D</button>
@@ -93,6 +96,6 @@
 </div>
 </aside>
 </main>
-<footer><span id="status" role="status">Загрузка…</span><span>Локально · DWG до 384 МиБ · PDF и DXF до 16 МиБ</span></footer>
+<footer><span id="status" role="status">Выберите файл или учебный пример.</span><span>Локально · DWG до 384 МиБ · PDF и DXF до 16 МиБ</span></footer>
 <dialog id="cal"><form id="calForm"><h2>Калибровка плана</h2><label>Длина отрезка, мм<input id="distance" type="number" min="0.001" step="any" required></label><div class="row"><button type="button" id="cancel">Отмена</button><button class="primary">Применить</button></div></form></dialog>
 </body></html>

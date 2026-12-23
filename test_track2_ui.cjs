@@ -15,6 +15,7 @@ async function check() {
     page.on('dialog', d => d.accept())
     page.setDefaultTimeout(15000)
     await page.goto(process.env.DRAWING_URL || 'http://127.0.0.1:8766/')
+    await page.click('#demo')
     await page.waitForFunction(() => document.querySelector('#counts').textContent.includes('455'))
     await fs.mkdir('build/track2', { recursive: true })
     async function download(name) {

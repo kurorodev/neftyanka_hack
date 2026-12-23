@@ -137,3 +137,7 @@ body.workstation{--line:#414b57;--blue:#ffb357;background:#12161d;color:#edf2f7;
 .workstation #backScan{white-space:nowrap;color:#ffb357}
 @media(max-width:800px){.workstation header{height:auto;flex-wrap:wrap;padding:6px}}
 .legend.steel span:last-child:before{background:#efa626}
+
+#choosePlan,body.noPlan main,body.noPlan #export{display:none}
+body.noPlan #choosePlan{display:grid;place-content:center;text-align:center;gap:10px}
+#choosePlan p{opacity:.8}

@@ -788,8 +788,8 @@ body:is(.empty,.presenting,[data-tool]) #viewCube{display:none}
 @media(max-width:1050px),(max-height:620px){#viewCube{display:none}}
 @media(min-width:1051px) and (min-height:621px){#stage #statusBar{max-width:calc(100% - 155px)}}
 
-#drawingDesk{margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#191d24}
-#drawingFrame{display:block;width:100%;height:100%;border:0}
+#demoDesk,#drawingDesk{margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#191d24}
+#demoFrame,#drawingFrame{display:block;width:100%;height:100%;border:0}
 #drawingDesk::backdrop{background:#191d24}
 #openDrawing{color:var(--accent);white-space:nowrap}
 #entryOptions{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:6px;flex-wrap:wrap}
@@ -802,6 +802,7 @@ body.empty #dropZone{min-height:132px}
 @media(max-width:1050px){header .actions{gap:3px}header .actions button{padding-inline:6px}}
 </style></head>
 <body>
+<dialog id="demoDesk" aria-label="Демонстрация модели"></dialog>
 <dialog id="drawingDesk" aria-label="Проект по чертежам"><iframe id="drawingFrame" title="План, модель и сверка"></iframe></dialog>
 <header>
  <div class="row">
@@ -3901,9 +3902,13 @@ if(config.local){
  $('startKm2').hidden=!(config.assembly||config.km2);
  if(config.assembly)$('startKm2').textContent='Демо · Сборная модель из 6 DWG';
  $('startKm2').onclick=()=>{
-  window.station.demoRequested=true;
-  $('startDrawing').click();
-  frame.contentWindow.dispatchEvent(new Event('km2demo'));
+  const dialog=$('demoDesk'),demo=document.createElement('iframe');
+  demo.id='demoFrame';demo.title=config.assembly?'Сборная модель':'КМ2';
+  demo.src='/drawing/demo.html'+(config.assembly?'?assembly':'');
+  dialog.replaceChildren(demo);
+  dialog.onclose=()=>dialog.replaceChildren();
+  dialog.showModal();
+  demo.focus();
  };
  $('openDrawing').onclick=$('startDrawing').onclick=()=>{
   if(data&&!$('importBox').hidden)closeImport();

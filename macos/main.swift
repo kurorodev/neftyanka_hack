@@ -217,6 +217,10 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         view.evaluateJavaScript("""
             (() => {
                 const d = document.getElementById('drawingFrame')?.contentDocument;
+                if (d?.body?.classList.contains('noPlan') && d.querySelector('#demo')?.onclick && !d.body.dataset.started) {
+                    d.body.dataset.started = 'true';
+                    d.querySelector('#demo').click();
+                }
                 return d?.querySelector('#counts')?.textContent?.includes('455') &&
                        !!d.querySelector('#view canvas') && d.querySelector('#overlayScan')?.disabled === false;
             })()

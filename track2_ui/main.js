@@ -116,8 +116,9 @@ async function load(file,page=0,large=true,rotation=0){
  if(parsed.cad){
   const {showCad}=await import('./cad.mjs');
   showCad(parsed.cad,file.name,async()=>save(await request('/cad-export',parsed.cad.key),'DWG-IFC4.zip'),station?.scan(),params=>request('/cad-align',JSON.stringify(params)));
-  status('Просмотр DWG закрыт. В окне остался предыдущий план.');return;
+  status('Просмотр DWG закрыт.');return;
  }
+ document.body.classList.remove('noPlan');
  elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;doc.rotation=rotation;sourceFile=file;history=[];report=null;
  platform=sample&&large;
  $('exampleLink').href=platform?'./KU02.xyz':'./rack.xyz';
@@ -224,7 +225,7 @@ function scanTools(file,page,rotation){
 function confirmReset(){return !history.length||confirm('Заменить текущий план? Несохранённые изменения будут потеряны.')}
 $('simple').onclick=()=>{if(confirmReset())run(()=>load(null,0,false))};
 $('demo').onclick=()=>{if(confirmReset())run(()=>load())};
-$('open').onclick=()=>$('drawing').click();
+$('chooseDrawing').onclick=$('open').onclick=()=>$('drawing').click();
 $('drawing').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&confirmReset())run(()=>load(f))};
 $('pages').onchange=e=>{
  const index=+e.target.value;
@@ -1021,15 +1022,9 @@ async function openKm2(){
   status('Демо закрыто. Исходный план сохранён в окне.');
  }finally{button.textContent=demoName}
 }
-function requestedDemo(){
- if(!station?.demoRequested||busy)return;
- station.demoRequested=false;
- run(openKm2);
-}
 if(station?.km2||station?.assembly){
  $('km2').textContent=demoName;
  $('km2').hidden=false;
  $('km2').onclick=()=>run(openKm2);
- window.addEventListener('km2demo',requestedDemo);
+
 }
-run(()=>load()).then(requestedDemo);

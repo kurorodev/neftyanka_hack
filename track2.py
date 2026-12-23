@@ -391,6 +391,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send((UI.parent / "drawings/Assembly.scene").read_bytes(), "application/json")
         elif path == "/KM2.scene" and KM2_DEMO.is_file():
             self.send(KM2_DEMO.read_bytes(), "application/json")
+        elif path == "/demo.html":
+            self.send((UI / "demo.html").read_bytes(), "text/html; charset=utf-8")
         elif path in STATIC:
             mime = {"/": "text/html; charset=utf-8", "/style.css": "text/css"}.get(path, "text/javascript")
             self.send((UI / STATIC[path]).read_bytes(), mime)
