@@ -64,6 +64,13 @@ def drawing(data):
     plans = read_plans(doc)
     if plans:
         return plans
+    from drawing_frames import frames
+    steel = frames(doc)
+    if steel:
+        return steel
+    if len(doc.modelspace()) > 5000:
+        from cad_import import line_sheet
+        return line_sheet(doc)
     scale = units.conversion_factor(doc.units, 4) if doc.units in (1, 2, 4, 5, 6) else None
     elements, skipped = [], Counter()
 
@@ -141,14 +148,16 @@ def drawing(data):
                 unresolved=annotate(elements, notes, scale))
 
 
-def pdf_page(data, index):
+def pdf_page(data, index, rotation=0):
     import pypdfium2 as pdf
     try:
         with pdf.PdfDocument(data) as document:
             if not 0 <= index < len(document):
                 raise ValueError
             page = document[index]
-            from drawing_pdf import aids
+            if rotation:
+                page.set_rotation((page.get_rotation()+rotation)%360)
+            from drawing_pdf import aids, raster_lines
             zoom = 2400/max(page.get_size())
             bitmap = page.render(scale=zoom)
             try:
@@ -157,6 +166,8 @@ def pdf_page(data, index):
                 # A nonstandard content stream should not prevent manual tracing.
                 extras = dict(partial=True,pdfLabels=[],ratios=[],vectorLines=[])
             image = bitmap.to_pil()
+            if not extras['vectorLines'] and not extras['pdfLabels']:
+                extras.update(raster=True, vectorLines=raster_lines(image))
             buf = io.BytesIO()
             image.save(buf, format="PNG")
             return dict(image=base64.b64encode(buf.getvalue()).decode(), width=round(page.get_width()*zoom,6),
@@ -266,7 +277,7 @@ def bundle(plan):
             review = dict(plan["review"], scale=plan["scale"], elements=[])
             for i, e in enumerate(plan["elements"], 1):
                 evidence = {k:e[k] for k in ("kind","layer","provenance","assumed","conflicts",
-                                              "suggestions","projection","edited","pdfEvidence","vector") if k in e}
+                                              "suggestions","projection","edited","pdfEvidence","vector","cadHandle") if k in e}
                 review["elements"].append(dict(id=i, **evidence))
             z.writestr("review.json", json.dumps(review, ensure_ascii=False, indent=2))
         z.writestr("schedule.csv", csvbuf.getvalue().encode("utf-8-sig"))
@@ -349,7 +360,7 @@ def compare(scene, cloud):
     return results
 
 
-STATIC = {"/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
+STATIC = {"/cad.mjs": "cad.mjs", "/station.mjs": "station.mjs", "/review.mjs": "review.mjs", "/": "index.html", "/style.css": "style.css", "/main.js": "main.js",
           "/three.js": "vendor/three.module.min.js", "/orbit.js": "vendor/OrbitControls.js"}
 
 
@@ -399,15 +410,42 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(45)
             size = int(self.headers.get("Content-Length", "-1"))
-            if not 0 < size <= LIMIT:
-                raise ValueError("Нужен непустой файл до 16 МиБ.")
-            raw = self.rfile.read(size)
             url = urlsplit(self.path)
+            limit = 384 * 1024**2 if url.path == "/dwg" else LIMIT
+            if not 0 < size <= limit:
+                raise ValueError(f"Нужен непустой файл до {limit // 1024**2} МиБ.")
             with LOCK:
-                if url.path == "/dxf":
+                raw = self.rfile.read(size)
+                if url.path == "/dwg":
+                    from cad_import import convert
+                    result, parts = convert(raw, drawing)
+                    if parts:
+                        self.server.cad = (result['cad']['key'], parts)
+                    self.json(result)
+                elif url.path in ("/cad-export","/cad-align"):
+                    from cad_import import bundle as cad_bundle
+                    req = json.loads(raw) if url.path == "/cad-align" else None
+                    key, parts = getattr(self.server, 'cad', (None, None))
+                    if not parts or key != (req["key"] if req is not None else raw.decode('ascii')):
+                        raise ValueError('Откройте DWG заново перед экспортом.')
+                    if req is not None:
+                        from cad_alignment import candidates
+                        self.json(candidates(parts, req["points"], req["basis"]))
+                    else:
+                        self.send(cad_bundle(parts, key), "application/zip")
+                elif url.path == "/dxf":
                     self.json(drawing(raw))
-                elif url.path == "/pdf":
-                    self.json(pdf_page(raw, int(parse_qs(url.query).get("page", ["0"])[0])))
+                elif url.path in ("/pdf", "/ocr"):
+                    opts = parse_qs(url.query)
+                    index = int(opts.get("page", ["0"])[0])
+                    rotation = int(opts.get("rotate", ["0"])[0])
+                    if rotation not in (0,90,180,270):
+                        raise ValueError("Проверьте угол поворота.")
+                    if url.path == '/ocr':
+                        from drawing_pdf import scan_text
+                        self.json(scan_text(raw,index,rotation))
+                    else:
+                        self.json(pdf_page(raw,index,rotation))
                 elif url.path == "/export":
                     self.send(bundle(json.loads(raw)), "application/zip")
                 elif url.path == "/compare":

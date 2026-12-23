@@ -96,6 +96,9 @@ def build():
                 SURequireFeedBundleIdentifier=True, SUPublicEDKey=(HERE / "sparkle.pub").read_text().strip(),
                 NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True))
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    run("swiftc", "-O", "-module-cache-path", BUILD / "modules", HERE / "drawing_ocr.swift",
+        "-o", code / "drawing_ocr")
+    run("codesign", "--force", "--sign", "-", code / "drawing_ocr")
     run("codesign", "--force", "--sign", "-", APP)
     run("codesign", "--verify", "--deep", "--strict", APP)
     print(APP)

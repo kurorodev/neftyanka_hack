@@ -899,7 +899,7 @@ body.empty #dropZone{min-height:132px}
 <div id="importBox" aria-labelledby="importTitle" role="region" hidden>
  <button id="closeImport" aria-label="Закрыть" hidden>×</button>
  <div id="entryOptions"><h1 id="importTitle">Новый скан</h1>
- <button id="startDrawing" hidden>Чертежи · DXF / PDF →</button></div>
+ <button id="startDrawing" hidden>Чертежи · DWG / DXF / PDF →</button></div>
  <div id="offline" hidden>
   <p>Это автономная копия. Для загрузки файла запустите приложение из папки проекта с установленными зависимостями.</p>
   <p>macOS и Linux<br><code>.venv/bin/python app.py --open</code></p>
@@ -3882,7 +3882,7 @@ if(config.local){
   scan:()=>{
    if(!data||!points?.length||document.body.dataset.import)return null;
    if(!scanIds.has(points))scanIds.set(points,++scanVersion);
-   return {id:scanIds.get(points),name:$('docName').textContent,points,origin:data.origin};
+   return {id:scanIds.get(points),name:$('docName').textContent,points,origin:data.origin,basis:data.basis};
   }
  };
  $('openDrawing').hidden=$('startDrawing').hidden=$('paired').hidden=false;

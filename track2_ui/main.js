@@ -19,7 +19,7 @@ const status=(text,error=false)=>{ $('status').textContent=text; $('status').cla
 async function request(path,data){
  const r=await fetch("."+path,{method:'POST',headers:{'X-Track':'2'},body:data});
  if(!r.ok)throw Error((await r.json()).error||'Ошибка сервера');
- return path==='/export'?r.blob():r.json();
+ return ['/export','/cad-export'].includes(path)?r.blob():r.json();
 }
 async function run(action){
  if(busy)return;
@@ -49,13 +49,17 @@ function updateSources(){
   e.provenance.xy=e.trimmed?'торцы по контуру PDF':e.vector?'вектор PDF':e.drawn?'обводка вручную':'DXF';
   if(e.drawn)stated.push(e.trimmed?'Торцы по контуру PDF':e.vector?'Линия PDF':'Обводка вручную');
   if(e.bulk)stated.push('Применено по слою');
-  if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
+  if(e.cadHandle){
+   e.provenance.xy='Сетка колонн · '+e.cadHandle;
+   stated.push('КМ · #'+e.cadHandle+' · план '+levelLabel(e.floor));
+  }else if(e.floor!==undefined&&!e.drawn)stated.push('DXF · план '+levelLabel(e.floor)+' · слой');
   if(e.origins?.kind)stated.push('Тип — '+e.origins.kind);
   for(const key of fields(e)){
    const label=paramNames[key];
    let origin;
    if(e.edited.includes(key))origin='вручную';
    else if(e.origins?.[key])origin=e.origins[key];
+   else if(e.cadHandle){origin='шаблон';assumed.push(label)}
    else if(e.floor!==undefined&&!e.drawn)origin='слой DXF';
    else if(key==='level'&&(e.z||e.dz)&&doc.scale&&!e.manual)origin='координаты DXF';
    else if(key==='diameter'&&e.fromLayer)origin='слой DXF';
@@ -98,15 +102,23 @@ $('floor').onchange=()=>{
  if(!$('isolate').checked&&$('workspace').dataset.layout==='model')layout('both');
 };
 $('isolate').onchange=()=>{selected=-1;refresh(true)};
-async function load(file,page=0,large=true){
+async function load(file,page=0,large=true,rotation=0){
  status('Чтение чертежа…');
  const sample=!file;
  const raw=file||await (await fetch(large?'./KU02.dxf':'./rack.dxf')).blob();
- if(raw.size>16777216)throw Error('Файл больше 16 МиБ.');
+ const dwg=/\.dwg$/i.test(file?.name);
+ if(dwg&&raw.size>384*1024**2)throw Error('DWG больше 384 МиБ.');
+ if(!dwg&&raw.size>16777216)throw Error('Файл больше 16 МиБ.');
  const pdf=file?.name.toLowerCase().endsWith('.pdf');
- if(file&&!pdf&&!/\.dxf$/i.test(file.name))throw Error('Нужен DXF или PDF. DWG сначала сохраните как DXF.');
- const parsed=await request(pdf?'/pdf?page='+page:'/dxf',raw);
- elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;sourceFile=file;history=[];report=null;
+ if(file&&!pdf&&!dwg&&!/\.dxf$/i.test(file.name))throw Error('Нужен DWG, DXF или PDF.');
+ if(dwg)status('Чтение DWG · извлечение геометрии и слоёв. Большой файл может занять минуту…');
+ const parsed=await request(dwg?'/dwg':pdf?'/pdf?page='+page+'&rotate='+rotation:'/dxf',raw);
+ if(parsed.cad){
+  const {showCad}=await import('./cad.mjs');
+  showCad(parsed.cad,file.name,async()=>save(await request('/cad-export',parsed.cad.key),'DWG-IFC4.zip'),station?.scan(),params=>request('/cad-align',JSON.stringify(params)));
+  status('Просмотр DWG закрыт. В окне остался предыдущий план.');return;
+ }
+ elevation=null;$('alignment').hidden=true;$('elevation').open=false;focusDim=null;doc=parsed;doc.page=page;doc.rotation=rotation;sourceFile=file;history=[];report=null;
  platform=sample&&large;
  $('exampleLink').href=platform?'./KU02.xyz':'./rack.xyz';
  $('sheets').hidden=$('set').hidden=!platform;
@@ -132,11 +144,20 @@ async function load(file,page=0,large=true){
  $('noteToggle').hidden=!doc.notes?.length&&!doc.pdfLabels?.length;
  $('vectorToggle').hidden=!doc.vectorLines?.length;
  $('vectorMode').checked=false;
- $('pdfTools').hidden=!pdf;$('pdfTools').replaceChildren();
- if(pdf){
+ $('pdfTools').hidden=!doc.image;$('pdfTools').replaceChildren();
+ if(doc.image){
   const summary=document.createElement('p');
   summary.textContent='Линий '+doc.vectorLines.length+' · подписей с размерами '+doc.pdfLabels.length+(doc.partial?' · разбор неполный':'');
   $('pdfTools').append(summary);
+  if(doc.underlay){
+   $('origin').textContent='Линейная подложка CAD · только линии и окружности';
+   summary.textContent='Для привязки доступны '+doc.vectorLines.length+' отрезков. Тексты и блоки скрыты.';
+  }
+  if(doc.raster){
+   $('origin').textContent='Скан PDF · проверьте масштаб по известному размеру';
+   summary.textContent='Длинных штрихов для обводки: '+doc.vectorLines.length+'. Проверьте, где проходит ось.';
+   scanTools(file,page,rotation);
+  }
   for(const ratio of doc.ratios){
    const b=document.createElement('button');
    b.textContent='Масштаб 1∶'+ratio;
@@ -157,7 +178,7 @@ async function load(file,page=0,large=true){
  }
 
  $('notice').textContent=Object.entries(doc.skipped).filter(([k])=>k!=='DIMENSION'||!doc.notes?.some(n=>n.a)).map(([k,n])=>'Пропущено '+k+' × '+n).join(' · ');
- if(pdf)base=[0,0,doc.width,doc.height];
+ if(doc.image)base=[0,0,doc.width,doc.height];
  else{
   const pts=doc.elements.flatMap(e=>e.b?[e.a,e.b]:[e.a]);
   const x=pts.map(p=>p[0]),y=pts.map(p=>-p[1]);
@@ -165,9 +186,40 @@ async function load(file,page=0,large=true){
   const gap=Math.max(w,h,1)*.09+Math.max(...doc.elements.map(e=>e.r||0));
   base=[Math.min(...x)-gap,Math.min(...y)-gap,w+2*gap,h+2*gap];
  }
- if(doc.floors)$('origin').textContent='Поэтажные планы DXF · '+doc.floors.length+' отметки · мм';
+ if(doc.framing){
+  $('origin').textContent='КМ · '+doc.floors.length+' планов по сетке колонн. '+(doc.framing.assumeMM?'Принято 1 ед. = 1 мм. Проверьте размер.':'Единицы чертежа — мм.');
+  $('notice').textContent=doc.framing.assumptions;
+ }else if(doc.floors)$('origin').textContent='Поэтажные планы DXF · '+doc.floors.length+' отметки · мм';
  box=[...base];layout(doc.floors?'model':'both');activate('props');setMode(doc.scale?'select':'scale');refresh(true);
- status(doc.floors?'Поэтажный DXF · исходные отметки и сечения из имён слоёв. Учебный комплект, не для строительства.':sample?'Учебный проект · размеры профилей и высоты по шаблону':'Проверьте масштаб, типы и отметки перед экспортом.');
+ status(doc.framing?'Предварительная модель · планы с неоднозначной отметкой исключены':doc.floors?'Поэтажный DXF · исходные отметки и сечения из имён слоёв. Учебный комплект, не для строительства.':sample?'Учебный проект · размеры профилей и высоты по шаблону':'Проверьте масштаб, типы и отметки перед экспортом.');
+}
+function scanTools(file,page,rotation){
+ const panel=$('pdfTools');
+ const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;panel.append(b);return b};
+ button('Повернуть ↻',()=>{if(confirmReset())run(()=>load(file,page,true,(rotation+90)%360))});
+ const read=button('Найти текст',()=>run(async()=>{
+  status('Распознавание на устройстве…');
+  const hits=await request('/ocr?page='+page+'&rotate='+rotation,file);
+  status('Найдено надписей: '+hits.length+'. Сверьте результат с оригиналом.');
+  if(!hits.length)return;
+  read.hidden=true;
+  const search=document.createElement('input'),list=document.createElement('div');
+  search.placeholder='Надпись или размер';search.type='search';search.style.width='100%';
+  list.className='findings';list.style.maxHeight='145px';panel.append(search,list);
+  search.oninput=()=>{
+   list.replaceChildren();
+   for(const hit of hits.filter(h=>h.text.toLowerCase().includes(search.value.toLowerCase())).slice(0,100)){
+    const row=document.createElement('button');row.textContent=hit.text;
+    row.onclick=()=>{
+     const [a,b,c,d]=hit.box,w=doc.width,h=doc.height;
+     const span=Math.max(.16*w,2.4*w*(c-a),3*h*(d-b));
+     box=[(a+c)*w/2-span/2,(1-(b+d)/2)*h-span/2,span,span];
+     layout('paper');paint();
+     svg('rect',{x:a*w,y:(1-d)*h,width:(c-a)*w,height:(d-b)*h,fill:'#fdb739','fill-opacity':.25,stroke:'#e87915','pointer-events':'none'});
+    };list.append(row);
+   }
+  };search.oninput();
+ }));
 }
 function confirmReset(){return !history.length||confirm('Заменить текущий план? Несохранённые изменения будут потеряны.')}
 $('simple').onclick=()=>{if(confirmReset())run(()=>load(null,0,false))};
@@ -310,7 +362,7 @@ function setMode(m){
 }
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{setMode(b.dataset.mode);paint()};
 document.addEventListener('keydown',e=>{
- if(!doc||busy||$('cal').open)return;
+ if(!doc||busy||$('cal').open||$('cad'))return;
  if(e.key==='Escape'){setMode('select');paint()}
  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!e.target.matches('input,select')){
   e.preventDefault();$('undo').click();
@@ -350,7 +402,7 @@ function paint(){
    svg('line',{...attrs,stroke:'transparent','stroke-width':unit*10});
   }else svg('circle',{cx:e.a[0],cy:-e.a[1],r:doc.floors?Math.max(unit*1.6,e.width/2):Math.max(e.r||0,unit*5),fill:e.kind?ink:'white',stroke:sel?'#003c87':'#435b74','stroke-width':unit*1.5,'data-id':i});
  }
- if(doc.floors){
+ if(doc.floors&&!doc.framing){
   const cols=doc.elements.filter(e=>e.kind==='column');
   for(const [k,axis] of [[0,'X'],[1,'Y']]){
    const coords=[...new Set(cols.map(e=>e.a[k]))].sort((a,b)=>a-b);
@@ -610,7 +662,9 @@ function renderModel(reset){
   cloud.raycast=()=>{};group.add(cloud);
  }
  document.querySelector('.overlay strong').textContent=report?.accepted.size?'3D · С поправками':'3D · Проект';
- $('counts').textContent=scale?count+' эл. · трубы '+(length/1000).toFixed(2)+' м':'Укажите масштаб';
+ $('counts').textContent=scale?(doc.framing?count+' эл. · ярусов '+($('isolate').checked?1:doc.floors.length):count+' эл. · трубы '+(length/1000).toFixed(2)+' м'):'Укажите масштаб';
+ document.querySelector('.legend span:last-child').textContent=doc.framing?'Поручни':'Трубы';
+ document.querySelector('.legend').classList.toggle('steel',!!doc.framing);
  const total=doc.elements.filter(e=>e.kind).length;
  $('export').disabled=!scale||!total;
  $('export').textContent=$('isolate').checked?'Экспорт всех ярусов ↓':'Экспорт проекта ↓';
@@ -850,7 +904,7 @@ function refresh(reset=false){
 $('export').onclick=()=>run(async()=>{
  status('Проверка IFC4 и формирование ведомости…');
  const data=payload();
- data.review={zero:doc.zero||[0,0],scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
+ data.review={framing:doc.framing,rotation:doc.rotation,zero:doc.zero||[0,0],scaleSource:doc.scaleSource||(doc.image?'не указан':'DXF'),input:sourceFile?.name||$('name').textContent,page:doc.pages?doc.page+1:null,
   dimensions:dimensionChecks(doc.notes,doc.scale),unresolved:doc.unresolved||[],
   checks:Object.fromEntries(audit(doc))};
  if(report?.linked)data.review.scan={...report.linked,comparison:!report.overlayOnly,toleranceMM:+$('tolerance').value,rows:report.rows};

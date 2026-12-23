@@ -136,3 +136,4 @@ body.workstation{--line:#414b57;--blue:#ffb357;background:#12161d;color:#edf2f7;
 .workstation summary{cursor:pointer}
 .workstation #backScan{white-space:nowrap;color:#ffb357}
 @media(max-width:800px){.workstation header{height:auto;flex-wrap:wrap;padding:6px}}
+.legend.steel span:last-child:before{background:#efa626}
