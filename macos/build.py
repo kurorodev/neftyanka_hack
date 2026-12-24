@@ -46,10 +46,21 @@ def extract(name, url, checksum, directory):
     run("tar", "xf", path, "-C", directory)
 
 
+SCENE_SHA256 = "dc239498623213ac6b27866bc95ae16848ed2f0af9b2a059eaaa9a5b4cc47d29"
+
+
+def verify_scene(path):
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != SCENE_SHA256:
+        raise ValueError("Missing or unexpected six-DWG demo scene for release")
+
+
 def build():
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise RuntimeError("Run on Apple Silicon with a native Python 3 interpreter")
     version = history()[0]
+    scene = ROOT / "drawings/Assembly.scene"
+    if not DEMO and not ASSEMBLY and scene.exists():
+        verify_scene(scene)
     BUILD.mkdir(parents=True, exist_ok=True)
     extract("sparkle.tar.xz", "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz",
             "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e", SPARKLE)
@@ -85,8 +96,8 @@ def build():
     (code / "drawings").mkdir()
     for name in ("KU02.dxf", "KU02.pdf", "Review-plan.dxf", "Review-front.dxf"):
         shutil.copy2(ROOT / "drawings" / name, code / "drawings")
-    if ASSEMBLY:
-        shutil.copy2(ROOT / "drawings/Assembly.scene", code / "drawings/Assembly.scene")
+    if ASSEMBLY or (not DEMO and scene.is_file()):
+        shutil.copy2(scene, code / "drawings/Assembly.scene")
     elif DEMO:
         shutil.copy2(ROOT / "drawings/KM2.scene", code / "drawings/KM2.scene")
     for path in ROOT.glob("*.py"):

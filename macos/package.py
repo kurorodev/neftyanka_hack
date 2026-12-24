@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree as ET
 
-from build import APP, BUILD, HERE, SPARKLE, ACCOUNT, history, run
+from build import APP, BUILD, HERE, SPARKLE, ACCOUNT, history, run, verify_scene
 
 NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 RELEASES = "https://github.com/kurorodev/neftyanka_hack/releases"
@@ -38,6 +38,7 @@ def feed(version, image, signature, destination):
 
 def main():
     current = history()[0]
+    verify_scene(APP / "Contents/Resources/app/drawings/Assembly.scene")
     info = plistlib.loads((APP / "Contents/Info.plist").read_bytes())
     public = subprocess.check_output([SPARKLE / "bin/generate_keys", "--account", ACCOUNT, "-p"], text=True).strip()
     if public != info["SUPublicEDKey"]:
