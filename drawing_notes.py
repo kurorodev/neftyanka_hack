@@ -5,7 +5,7 @@ from collections import defaultdict
 
 SECTION = re.compile(r'(?<!\d)(\d{2,4})\s*[xх×]\s*(\d{2,4})(?![\d.,хx×])', re.I)
 DIAMETER = re.compile(r'(?:%%c|[Ø⌀Ф]|Dнар\.?|Наружный диаметр)\s*=?\s*(\d{2,4})(?![\d.,])', re.I)
-LEVEL = re.compile(r'(?:\b(?:отм\.?|Z)\s*[:=]?\s*([+−-]?\d+(?:[.,]\d+)?)\s*(мм|м)?|(?<!\S)([+−-]\d+[.,]\d{3})(?!\d))', re.I)
+LEVEL = re.compile(r'(?:\b(?:отм\.?|Z)\s*[:=]?\s*([+−-]?\d+(?:[.,]\d+)?)\s*(мм|м)?|(?<!\S)([+−-]\d+[.,]\d{3})(?!\d|[.,]\d|[-–—]))', re.I)
 ROLES = {'pipe':r'\b(?:pipe|труб[аы]?|трубопровод)\b',
          'column':r'\b(?:column|колонн[аы]?)\b', 'beam':r'\b(?:beam|балк[аи])\b'}
 

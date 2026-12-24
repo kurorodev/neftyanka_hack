@@ -67,3 +67,9 @@ ScanBIM-remote.ipynb
 !drawings/KU02.pdf
 !drawings/Review-plan.dxf
 !drawings/Review-front.dxf
+
+/cad_library/
+/drawings/*.scene
+!Sample-catalog.ifc
+!Sample-vessel.laz
+!windows/versions.json

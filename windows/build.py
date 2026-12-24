@@ -1,5 +1,7 @@
 """Build the x64 workstation using Python 3.12 and .NET Framework 4.8."""
 import hashlib
+import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -28,12 +30,41 @@ def download(name, url, sha256):
     return path
 
 
+def metadata():
+    entries = json.loads((HERE / "versions.json").read_text(encoding="utf-8"))
+    previous = None
+    notes = []
+    for item in entries:
+        name, number = item["version"], item["build"]
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name) or not item["changes"]:
+            raise ValueError("Invalid version or missing release notes")
+        version = tuple(map(int, name.split(".")))
+        if not 0 < number < 65535 or max(version) >= 65535:
+            raise ValueError("Invalid Windows build")
+        if previous and (version >= previous[0] or number >= previous[1]):
+            raise ValueError("Versions and build numbers must be newest first")
+        previous = version, number
+        notes.append(f"{name} · сборка {number}\n" + "\n".join("• " + line for line in item["changes"]))
+    name, number = entries[0]["version"], entries[0]["build"]
+    (BUILD / "history.txt").write_text("\n\n".join(notes[:5]), encoding="utf-8")
+    (BUILD / "Product.cs").write_text(f"""
+[assembly: System.Reflection.AssemblyVersion("{name}.{number}")]
+[assembly: System.Reflection.AssemblyFileVersion("{name}.{number}")]
+[assembly: System.Reflection.AssemblyInformationalVersion("{name}")]
+internal static class Product {{
+    public const string Version = "{name}";
+    public const int Build = {number};
+}}
+""", encoding="utf-8")
+
+
 def launcher():
+    metadata()
     sdk = download(f"webview-{WEBVIEW}.zip",
                    f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW}/"
                    f"microsoft.web.webview2.{WEBVIEW}.nupkg",
                    "5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa")
-    refs = ["System.Drawing.dll", "System.Windows.Forms.dll"]
+    refs = ["System.Web.Extensions.dll", "System.Drawing.dll", "System.Windows.Forms.dll"]
     with ZipFile(sdk) as package:
         for folder, dll in [("build/native/x64", "WebView2Loader.dll"),
                             ("lib/net462", "Microsoft.Web.WebView2.Core.dll"),
@@ -44,7 +75,9 @@ def launcher():
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe" if os.name == "nt" else "mcs"
     subprocess.run([compiler, "-nologo", "-target:winexe", "-platform:x64", "-optimize+",
                     "-out:OsBIM.exe", f"-win32icon:{HERE / 'OsBIM.ico'}", "-codepage:65001",
-                    *(f"-r:{ref}" for ref in refs), HERE / "Workstation.cs"], cwd=OUTPUT, check=True)
+                    *(f"-r:{ref}" for ref in refs), f"-resource:{BUILD / 'history.txt'},history",
+                    BUILD / "Product.cs", HERE / "Versions.cs", HERE / "Workstation.cs"], cwd=OUTPUT, check=True)
+    shutil.copy2(HERE / "OsBIM.exe.config", OUTPUT)
 
 
 def runtime():
@@ -65,7 +98,7 @@ def runtime():
                         "https://download.pytorch.org/whl/cpu", f"torch=={TORCH}"], check=True)
     subprocess.run([*pip, "install", *target, "--no-compile", "--ignore-installed",
                     "--target", dest / "Lib/site-packages", "--find-links", CACHE,
-                    "-r", ROOT / "requirements.txt", "-r", ROOT / "requirements-ifc.txt", wheel], check=True)
+                    "-r", ROOT / "requirements.txt", "-r", ROOT / "requirements-ifc.txt", "-r", ROOT / "requirements-cad.txt", wheel], check=True)
 
 
 def main():
@@ -84,7 +117,7 @@ def main():
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, app)
-    for path in [ROOT / "desktop/server.py", ROOT / "workspace.ui", ROOT / "section.pt", ROOT / "Sample-workshop.laz"]:
+    for path in [ROOT / "desktop/server.py", ROOT / "workspace.ui", ROOT / "section.pt", ROOT / "Sample-workshop.laz", ROOT / "Sample-vessel.laz", ROOT / "Sample-catalog.ifc"]:
         shutil.copy2(path, app)
     print(OUTPUT / "OsBIM.exe")
 

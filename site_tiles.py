@@ -202,10 +202,12 @@ def overlap(a,b):
     if kind=="shell":
         # A partial scan can see a much shorter arc of the same vessel.
         # Keep the wider observed arc intact, including its evidence grid.
-        if dot<0 or min(half,hi)-max(-half,lo)<.98*(hi-lo):
+        if min(half,hi)-max(-half,lo)<.98*(hi-lo):
             return
         x,y = a["startDir"],b["startDir"]
         start = np.arctan2(np.cross(x,y)@u,x@y)
+        if dot<0:
+            start -= b["sweep"]
         # A near-complete scan has an arbitrary seam. Count both sides of it.
         shared = sum(max(0.,min(a["sweep"],t+b["sweep"])-max(0.,t))
                      for t in (start-2*np.pi,start,start+2*np.pi))
@@ -310,7 +312,11 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
         valid = [o for o in valid if o["type"]!="pipe" or
                  not any(flange_conflict(o,m) for m in steel)]
         meta["denseSteel"]["pipeRejected"] = before-len(valid)
-    parts,stats = merge(valid)
+    # Keep IDs of existing members and derived geometry stable when adding horizontal shells.
+    horizontal,extra = merge([o for o in valid if o.get("orientation")=="horizontal"])
+    parts,stats = merge([o for o in valid if o.get("orientation")!="horizontal"])
+    for key in stats:
+        stats[key] += extra[key]
     meta.update(stats)
     if "denseSteel" in meta:
         from site_steel import validate_merged
@@ -331,6 +337,32 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
     if audit:
         from site_planes import add_levels
         add_levels(parts,points,origin,basis,meta,cloud)
+        if cloud is None:
+            from recap import catalog
+            from site_reaches import add_reaches
+            from plant_project import ROOT as survey_root
+            stations = catalog(survey_root)[0]
+            add_reaches(parts,stations,origin,meta)
+    for o in horizontal:
+        o["id"] = len(parts)+1
+        parts.append(o)
+    if audit:
+        from equipment import inspect
+        inspect(parts,points,stations if cloud is None else None,origin)
+        from site_bends import recover
+        report = recover(parts,origin,stations=stations if cloud is None else None,cloud=cloud,units=units)
+        if report:
+            meta["bendAudit"] = report
+            meta["connectors"] += report["added"]
+        from tees import recover as recover_tees
+        report = recover_tees(parts,origin,stations=stations if cloud is None else None,cloud=cloud,units=units)
+        if report:
+            meta["teeAudit"] = report
+            meta["connectors"] += report["added"]
+        from flanges import recover as recover_rims
+        report = recover_rims(parts,origin,stations=stations if cloud is None else None,cloud=cloud,units=units)
+        if report:
+            meta["rimAudit"] = report
     tiles = {t["code"]:t for t in meta["tiles"]}
     for tile in tiles.values():
         tile["objects"] = 0
@@ -344,10 +376,16 @@ def assemble(candidates,points,basis,meta,*,origin=None,cloud=None,units='m'):
     return parts
 
 
-def export(base,points,origin,basis,objects,meta,ifc_python):
+def export(base,points,origin,basis,objects,meta,ifc_python,catalog=None):
     from semantics import assign, write_ply
     from generator import WEIGHTS
+    from cad_matching import CAD_COLUMNS, csv_values
+    from tees import CSV_COLUMNS as TEE_COLUMNS, csv_fields as tee_fields
+    from flanges import CSV_COLUMNS as RIM_COLUMNS, csv_fields as rim_fields
     ids,labels,errors = assign(points,objects,basis,tree=cKDTree(points))
+    if catalog is not None:
+        from cad_matching import apply_catalog
+        meta["catalog"] = apply_catalog(objects, points, ids, catalog)
     # Count each point only once even where two detection windows overlap.
     order = np.argsort(ids)
     bounds = np.r_[0,np.cumsum(np.bincount(ids,minlength=len(objects)+1))]
@@ -366,6 +404,11 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
         extra["gridHits"] = sum(o["sampleHits"] for o in objects if o["method"]=="survey-grid")
     data = dict(name=meta["source"],origin=origin,basis=basis,units="m",objects=objects,
                 sampled=len(points),status="unverified candidates",neural=WEIGHTS.is_file(),tiling=meta)
+    if "frameGaps" in meta:
+        data["frameGaps"] = meta["frameGaps"]
+        data["tiling"] = {k:v for k,v in meta.items() if k!="frameGaps"}
+    if "catalog" in meta:
+        data["catalog"] = meta["catalog"]
     raw = json.dumps(data,ensure_ascii=False,default=encode,allow_nan=False)
     base.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base.parent) as tmp:
@@ -382,7 +425,8 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
             out.writerow(["ID","Класс","Блок","X, м","Y, м","Z, м","Длина, м","Радиус, м",
                           "Точек в выборке","Медиана, мм","Блоки поиска","Станции","Проверочных точек","Три грани из 8 срезов",
                           "Медиана проверки, мм","В IFC","Площадь по сетке, м²","Ячеек проверено","Ячеек занято","Соседние поверхности",
-                          "Ячеек добавлено по плотным сканам","Добавлено, м²","Параллельные участки с общей границей"])
+                          "Ячеек добавлено по плотным сканам","Добавлено, м²","Параллельные участки с общей границей","Шаг сетки, м","Участки каркаса по краям",
+                          "Связанный элемент ёмкости","Ячеек цилиндра из 240","Ячеек с нескольких станций","Ось цилиндра","Геометрические примыкания ID"] + CAD_COLUMNS + TEE_COLUMNS + RIM_COLUMNS)
             for o in objects:
                 median = o["sampleMedian"]
                 dense = o.get("denseCheck",{})
@@ -398,7 +442,13 @@ def export(base,points,origin,basis,objects,meta,ifc_python):
                               round(o["area"],3) if "area" in o else "",
                               check.get("checkedCells",""),o.get("footprint",{}).get("occupied",""),
                               " ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[])),
-                              dense.get("added",""),dense.get("area","")," ".join(paired)])
+                              dense.get("added",""),dense.get("area","")," ".join(paired),
+                              o.get("footprint",{}).get("pitch",""),
+                              " ".join(map(str,o["templateIds"])) if o.get("method")=="steel-gap" else "",
+                              o.get("shellId",o.get("topCheck",{}).get("panelId","")),
+                              o.get("shellCheck",{}).get("cells",""),o.get("shellCheck",{}).get("shared",""),
+                              o.get("orientation","vertical") if o["type"]=="shell" else "",
+                              ", ".join(str(c["id"]) for c in o.get("contacts",[]))] + csv_values(o) + tee_fields(o) + rim_fields(o))
         from site_pipes import write_report
         write_report(target("gaps.csv"),objects)
         write_ply(target("ply"),preview,origin,labels[::step],ids[::step])
@@ -419,6 +469,7 @@ def main():
     parser.add_argument("--margin",type=float,default=2.)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--ifc-python",type=Path,default=Path(sys.executable))
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     args = parser.parse_args()
     if not (0<=args.margin<args.width and np.isfinite(args.width)):
         parser.error("Нужно 0 ≤ отступ < ширина блока в метрах")
@@ -431,7 +482,7 @@ def main():
     points,origin,basis,_,meta = inputs
     objects = assemble(detect(*inputs,args.width,args.margin),points,basis,meta,
                        origin=origin,cloud=args.cloud,units=args.units)
-    export(args.out,points,origin,basis,objects,meta,args.ifc_python)
+    export(args.out,points,origin,basis,objects,meta,args.ifc_python,args.catalog)
     print(f"Готово за {perf_counter()-start:.1f} с")
 
 

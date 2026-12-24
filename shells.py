@@ -1,4 +1,4 @@
-"""Visible arcs of vertical cylindrical shells. No caps, wall thickness or process type inferred."""
+"""Visible arcs of cylindrical shells. No caps, wall thickness or process type inferred."""
 import numpy as np
 
 
@@ -117,4 +117,12 @@ def shells(xyz, normals, basis):
         key = np.r_[(item["center"] @ basis)[:2], item["radius"]]
         if not any(np.linalg.norm(key-c) < .12 for c in found):
             found.append(key)
+            yield item
+
+
+def horizontal_shells(xyz, normals, basis):
+    """Fit open patches in right-handed transverse sections of the building frame."""
+    for order in ([1, 2, 0], [2, 0, 1]):
+        for item in shells(xyz[:, order], normals[:, order], basis[:, order]):
+            item.update(orientation="horizontal", extent="observed arc and axial length only")
             yield item

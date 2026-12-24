@@ -4,7 +4,7 @@ import base64
 import json
 from functools import lru_cache
 from http.server import ThreadingHTTPServer
-from track2 import Handler as DrawingHandler
+from track2 import Handler as DrawingHandler, ASSEMBLY_SCENE
 from plant_project import available as plant_available, send_asset, can_build
 from pathlib import Path
 from threading import Lock
@@ -141,7 +141,10 @@ def page(embedded=None):
     info = dict(total=TOTAL, stations={name: s.count for name, s in STATIONS.items()}, scenes=embedded)
     if embedded is None:
         info.update(local=True, example=(ROOT/"Track1-S008.ply").is_file(),
+                    assembly=ASSEMBLY_SCENE.is_file(),
+                    km2=(ROOT/"drawings/KM2.scene").is_file(),
                     workshop=(ROOT/"Sample-workshop.laz").is_file(),
+                    vessel=(ROOT/"Sample-vessel.laz").is_file(),
                     plant=plant_available(), plantBuild=can_build())
     html = (ROOT / "workspace.ui").read_text(encoding="utf-8")
     config = json_bytes(info).decode().replace("<", r"\u003c")
@@ -172,6 +175,14 @@ class Handler(DrawingHandler):
                 mime = "text/html"
             elif url.path == "/status":
                 payload = json_bytes(STATUS)
+            elif url.path == "/catalog":
+                if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+                    self.send_error(403)
+                    return
+                import importlib.util
+                from cad_catalog import DEFAULT_CATALOG, demo_available, load_catalog, public_part
+                directory = getattr(self.server, "catalog_dir", DEFAULT_CATALOG)
+                payload = json_bytes(dict(parts=[public_part(p) for p in load_catalog(directory)], demoAvailable=demo_available(), stepAvailable=importlib.util.find_spec("cadquery") is not None))
             elif url.path == "/scene":
                 name = args.get("id", ["site"])[0]
                 radius = int(args.get("radius", ["10"])[0])
@@ -195,6 +206,9 @@ class Handler(DrawingHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--catalog", type=Path, default=ROOT/"cad_library", help="Local CAD library directory")
     options = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
+        server.catalog_dir = options.catalog
+        print(f"http://127.0.0.1:{server.server_port}",flush=True)
         server.serve_forever()

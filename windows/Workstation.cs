@@ -9,7 +9,6 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: System.Reflection.AssemblyTitle("Ось BIM")]
 [assembly: System.Reflection.AssemblyProduct("Ось BIM")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
 sealed class Workstation : Form
 {
@@ -19,6 +18,67 @@ sealed class Workstation : Form
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OsBIM");
     Process server;
     bool closing;
+    ReleaseClient checking;
+    const string Caption = "Ось BIM " + Product.Version;
+    string WindowTitle { get { return Caption + " · сборка " + Product.Build; } }
+
+    async Task CheckUpdates()
+    {
+        if (checking != null || closing) return;
+        var client = new ReleaseClient();
+        checking = client;
+        Text = "Проверка обновлений…";
+        string temp = null;
+        try {
+            var json = await client.DownloadStringTaskAsync(new Uri(WindowsRelease.Feed));
+            if (closing) return;
+            var release = WindowsRelease.Latest(json, new Version(Product.Version));
+            if (release == null) {
+                MessageBox.Show(this, "Установлена версия " + Product.Version + ". Более новых выпусков Windows нет.",
+                    WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (String.IsNullOrEmpty(release.Digest))
+                throw new InvalidDataException("Нет контрольной суммы установщика.");
+            if (MessageBox.Show(this, "Доступна версия " + release.Number +
+                    ". Скачать установщик? После загрузки сохраните проект и закройте приложение.",
+                    WindowTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            using (var dialog = new SaveFileDialog { FileName = "OsBIM-" + release.Number + "-x64.exe",
+                       Filter = "Установщик Windows (*.exe)|*.exe", Title = "Скачать обновление" }) {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var path = dialog.FileName;
+                temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".part");
+                client.DownloadProgressChanged += (sender, args) => {
+                    if (!closing) Text = "Обновление " + release.Number + " · " + args.ProgressPercentage + "%";
+                };
+                await client.DownloadFileTaskAsync(new Uri(release.Url), temp);
+                if (closing) return;
+                Text = "Проверка установщика…";
+                if (!await Task.Run(() => release.Verify(temp)))
+                    throw new InvalidDataException("Контрольная сумма установщика не совпадает.");
+                if (closing) return;
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+                temp = null;
+                MessageBox.Show(this, "Установщик проверен и сохранён.\n" + path +
+                    "\n\nСохраните проект, закройте Ось BIM и запустите скачанный файл.", WindowTitle);
+            }
+        } catch (Exception ex) {
+            if (!closing) {
+                Log(ex.ToString());
+                MessageBox.Show(this, (ex is InvalidDataException ? ex.Message :
+                    "Не удалось получить обновление. Проверьте подключение к GitHub и повторите попытку.") +
+                    "\nТекущая версия остаётся доступной.", WindowTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        } finally {
+            if (temp != null) {
+                try { File.Delete(temp); } catch (Exception ex) { Log(ex.Message); }
+            }
+            client.Dispose();
+            checking = null;
+            if (!closing) Text = WindowTitle;
+        }
+    }
 
     [STAThread]
     static int Main(string[] args)
@@ -32,7 +92,7 @@ sealed class Workstation : Form
     Workstation(bool smokeTest)
     {
         smoke = smokeTest;
-        Text = "Ось BIM";
+        Text = WindowTitle;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(800, 600);
@@ -110,7 +170,16 @@ sealed class Workstation : Form
             browser.NavigationStarting += (s, e) => e.Cancel = !e.Uri.StartsWith(url, StringComparison.Ordinal);
             browser.NewWindowRequested += (s, e) => e.Handled = true;
             browser.DownloadStarting += Save;
-            browser.DocumentTitleChanged += (s, e) => Text = browser.DocumentTitle;
+            await browser.AddScriptToExecuteOnDocumentCreatedAsync("window.osBimVersion='" + Product.Version + "';");
+            browser.WebMessageReceived += async (s, e) => {
+                if (closing || !e.Source.StartsWith(url, StringComparison.Ordinal)) return;
+                if (e.WebMessageAsJson == "\"history\"")
+                    MessageBox.Show(this, WindowsRelease.History(), WindowTitle);
+                if (e.WebMessageAsJson == "\"updates\"") await CheckUpdates();
+            };
+            browser.DocumentTitleChanged += (s, e) => {
+                if (checking == null && !closing) Text = browser.DocumentTitle.Replace("Ось BIM", WindowTitle);
+            };
             browser.NavigationCompleted += async (s, e) => {
                 if (closing) return;
                 try {
@@ -120,7 +189,9 @@ sealed class Workstation : Form
                     if (smoke) {
                         var ok = await browser.ExecuteScriptAsync(
                             "!!document.querySelector('#view').getContext('webgl2') && " +
-                            "!!document.querySelector('#workshop:not([hidden])') && !!document.querySelector('#fileIn')");
+                            "!!document.querySelector('#workshop:not([hidden])') && !!document.querySelector('#fileIn') && " +
+                            "document.querySelector('#windowsUpdates').offsetWidth > 0 && " +
+                            "!!document.querySelector('[data-command=updates]')");
                         if (ok != "true") throw new Exception("WebGL2 или импорт недоступен.");
                         Close();
                     }
@@ -150,6 +221,7 @@ sealed class Workstation : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         closing = true;
+        if (checking != null) checking.CancelAsync();
         if (server != null) {
             server.StandardInput.Close();
             if (!server.WaitForExit(2000)) server.Kill();

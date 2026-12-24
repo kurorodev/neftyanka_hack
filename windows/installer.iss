@@ -1,7 +1,9 @@
 ﻿[Setup]
 AppId={{37B156E6-AC8E-4CC3-B061-A7835749025E}
 AppName=Ось BIM
-AppVersion=1.0.0
+AppVersion={#OsBIMVersion}
+VersionInfoVersion={#OsBIMVersion}.{#BuildNumber}
+AppVerName=Ось BIM {#OsBIMVersion} (сборка {#BuildNumber})
 DefaultDirName={autopf}\OsBIM
 DefaultGroupName=Ось BIM
 DisableProgramGroupPage=yes

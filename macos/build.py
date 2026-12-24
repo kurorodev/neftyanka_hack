@@ -1,5 +1,6 @@
 """Create the self-contained Apple Silicon application. Run with Python 3.12."""
 import hashlib
+import os
 import platform
 import json
 import plistlib
@@ -11,7 +12,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 BUILD = ROOT / "build/mac"
-APP = BUILD / "OsBIM.app"
+DEMO = os.environ.get("OSBIM_KM2_DEMO") == "1"
+ASSEMBLY = os.environ.get("OSBIM_ASSEMBLY_DEMO") == "1"
+APP = BUILD / ("OsBIM-Assembly.app" if ASSEMBLY else "OsBIM-Demo.app" if DEMO else "OsBIM.app")
 SPARKLE = BUILD / "sparkle"
 FEED = "https://raw.githubusercontent.com/kurorodev/neftyanka_hack/feature/macos-desktop/macos/appcast.xml"
 ACCOUNT = "org.kurorodev.osbim.updates"
@@ -82,10 +85,14 @@ def build():
     (code / "drawings").mkdir()
     for name in ("KU02.dxf", "KU02.pdf", "Review-plan.dxf", "Review-front.dxf"):
         shutil.copy2(ROOT / "drawings" / name, code / "drawings")
+    if ASSEMBLY:
+        shutil.copy2(ROOT / "drawings/Assembly.scene", code / "drawings/Assembly.scene")
+    elif DEMO:
+        shutil.copy2(ROOT / "drawings/KM2.scene", code / "drawings/KM2.scene")
     for path in ROOT.glob("*.py"):
         if not path.name.startswith(("test_", "benchmark_", "train", "evaluate_", "large_training")):
             shutil.copy2(path, code)
-    for name in ("desktop/server.py", "workspace.ui", "section.pt", "Sample-workshop.laz"):
+    for name in ("desktop/server.py", "workspace.ui", "section.pt", "Sample-workshop.laz", "Sample-vessel.laz", "Sample-catalog.ifc"):
         shutil.copy2(ROOT / name, code)
     info = dict(CFBundleName="Ось BIM", CFBundleDisplayName="Ось BIM", CFBundleExecutable="OsBIM",
                 CFBundleIdentifier="org.kurorodev.osbim", CFBundleIconFile="OsBIM.icns", CFBundlePackageType="APPL",
@@ -96,6 +103,9 @@ def build():
                 SURequireFeedBundleIdentifier=True, SUPublicEDKey=(HERE / "sparkle.pub").read_text().strip(),
                 NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True))
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    run("swiftc", "-O", "-module-cache-path", BUILD / "modules", HERE / "drawing_ocr.swift",
+        "-o", code / "drawing_ocr")
+    run("codesign", "--force", "--sign", "-", code / "drawing_ocr")
     run("codesign", "--force", "--sign", "-", APP)
     run("codesign", "--verify", "--deep", "--strict", APP)
     print(APP)

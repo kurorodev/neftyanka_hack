@@ -69,6 +69,15 @@ def footprint_mask(fp):
 
 def triangles(o):
     """Weld cell corners so adjacent triangles share the same vertex indices."""
+    if "disk" in o:
+        disk = o["disk"]
+        n = disk["segments"]
+        k = np.arange(n)
+        t = 2*np.pi*k/n
+        xy = disk["offset"]+disk["radius"]*np.c_[np.cos(t),np.sin(t)]
+        vertices = np.vstack([disk["offset"],xy])
+        faces = np.column_stack([np.zeros(n,int),k+1,(k+1)%n+1])
+        return np.column_stack([vertices,np.zeros(n+1)]),faces
     fp = o["footprint"]
     i,j = np.nonzero(footprint_mask(fp))
     stride = fp["shape"][1]+1
@@ -179,7 +188,8 @@ def is_panel(o):
         wall = o["method"]=="wall-grid"
         matches = (o.get("type")=="wall" and fp.get("axis") in (0,1) if wall
                    else o.get("type")=="slab" and fp.get("axis")==2)
-        return (matches and n>=(200 if check.get("multiScan") and not wall else 50)
+        coarse = wall or not check.get("multiScan") or fp.get("pitch")==.20
+        return (matches and n>=(50 if coarse else 200)
                 and .55*n<=check.get("checkedCells",0)<=n
                 and check.get("median",1.)<=.008
                 and (check.get("multiScan") is False or
@@ -187,4 +197,6 @@ def is_panel(o):
     if o.get("method")=="joint-plane":
         return (o.get("type")=="slab" and fp.get("axis")==2 and fp.get("occupied",0)>=45
                 and len(set(o.get("stationsSeen",[])))>=2 and o.get("sharedCells",0)>=8)
+    if o.get("shellId") is not None:
+        return o.get("type")=="slab" and fp.get("axis")==2 and fp.get("broad",False)
     return bool(fp.get("neighbours"))

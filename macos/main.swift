@@ -32,6 +32,9 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             file.addItem(withTitle: "Вся площадка КУ-2", action: #selector(openPlant), keyEquivalent: "k").target = self
             file.addItem(withTitle: "Показать файлы КУ-2 в Finder", action: #selector(revealPlant), keyEquivalent: "").target = self
         }
+        if FileManager.default.fileExists(atPath: nanoFolder.appendingPathComponent("01-KU2-layout-local.ifc").path) {
+            file.addItem(withTitle: "Пример для nanoCAD · показать в Finder", action: #selector(revealNano), keyEquivalent: "").target = self
+        }
         file.addItem(withTitle: "Чертежи", action: #selector(openDrawings), keyEquivalent: "O").target = self
         file.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         let edit = NSMenu(title: "Правка")
@@ -108,6 +111,14 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     private var plantFolder: URL {
         Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("plant")
+    }
+
+    private var nanoFolder: URL {
+        plantFolder.deletingLastPathComponent().appendingPathComponent("nanoCAD-linux")
+    }
+
+    @objc func revealNano() {
+        NSWorkspace.shared.open(nanoFolder)
     }
 
     @objc func revealPlant() {
@@ -252,6 +263,10 @@ final class Workstation: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         view.evaluateJavaScript("""
             (() => {
                 const d = document.getElementById('drawingFrame')?.contentDocument;
+                if (d?.body?.classList.contains('noPlan') && d.querySelector('#demo')?.onclick && !d.body.dataset.started) {
+                    d.body.dataset.started = 'true';
+                    d.querySelector('#demo').click();
+                }
                 return d?.querySelector('#counts')?.textContent?.includes('455') &&
                        !!d.querySelector('#view canvas') && d.querySelector('#overlayScan')?.disabled === false;
             })()

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Ось BIM · Просмотр модели</title>
+<style>
+body{margin:0;background:#191d24;color:#eef3fa;font:16px system-ui}
+main{height:100dvh;display:grid;place-content:center;text-align:center;gap:16px}
+progress{width:280px;accent-color:#ffb354;margin:auto}
+button{color:inherit;background:#303a47;border:1px solid #495564;border-radius:4px;padding:8px;cursor:pointer}
+</style>
+<script type="importmap">{"imports":{"three":"./three.js"}}</script>
+</head><body>
+<main><strong role="status">Загрузка модели…</strong><progress aria-label="Загрузка"></progress><button>Назад</button></main>
+<script type="module">
+const assembly=location.search==='?assembly';
+const status=document.querySelector('strong');
+const close=()=>window.parent.document.getElementById('demoDesk')?.close();
+document.querySelector('button').onclick=close;
+window.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+status.textContent=assembly?'Загрузка сборной модели из 6 DWG…':'Загрузка КМ2…';
+try{
+ const [response,{showCad}]=await Promise.all([fetch(assembly?'./Assembly.scene':'./KM2.scene',{method:'POST',headers:{'X-Track':'2'},body:'1'}),import('./cad.mjs')]);
+ if(!response.ok)throw Error();
+ const data=await response.json();
+ showCad(data,assembly?'Секция 3000 · Сборная модель из 6 DWG':'КМ2 · Металлоконструкции · Демо DWG');
+ document.querySelector('#liveCad').addEventListener('close',close,{once:true});
+ document.querySelector('main').hidden=true;
+}catch{
+ document.querySelector('#liveCad')?.remove();
+ status.textContent='Не удалось открыть модель. Проверьте сборку и поддержку WebGL.';
+ document.querySelector('progress').hidden=true;
+}
+</script></body></html>

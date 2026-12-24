@@ -13,7 +13,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parent
 LIMIT = 256 * 1024**2
 FORMATS = {"ply", "xyz", "txt", "las", "laz"}
-EXAMPLES = {"example": "Track1-S008.ply", "workshop": "Sample-workshop.laz"}
+EXAMPLES = {"example": "Track1-S008.ply", "workshop": "Sample-workshop.laz", "vessel": "Sample-vessel.laz"}
 
 
 def ifc_python():
@@ -31,7 +31,7 @@ def copy_input(stream, target, size):
             size -= len(block)
 
 
-def process(stream, size, fmt, units, emit, *, mode="detail"):
+def process(stream, size, fmt, units, emit, catalog=None, *, mode="detail"):
     if fmt in ("plant","plant-build"):
         from plant_project import load
         return load(emit,fmt=="plant-build")
@@ -47,8 +47,14 @@ def process(stream, size, fmt, units, emit, *, mode="detail"):
             path = root / ("scan."+fmt)
             copy_input(stream, path, size)
         emit("read")
+        # Only the synthetic workshop uses the bundled demonstration catalogue.
+        if fmt == "workshop" and catalog is not None and not any(Path(catalog).glob("*.json")):
+            from cad_catalog import DEMO_SOURCE, demo_available, import_file
+            if demo_available():
+                catalog = root / "demo-catalog"
+                import_file(DEMO_SOURCE, catalog)
         args = SimpleNamespace(align=None, station=None, cloud=path, units=units,
-                               ifc_python=ifc_python(), out=root/"result", mode=mode)
+                               ifc_python=ifc_python(), out=root/"result", mode=mode, catalog=catalog)
         config = run(args, emit)
         emit("pack")
         archive = io.BytesIO()
@@ -61,7 +67,7 @@ def process(stream, size, fmt, units, emit, *, mode="detail"):
 
 def handle_import(handler, lock):
     url = urlsplit(handler.path)
-    if url.path != "/import":
+    if url.path not in ("/import", "/catalog"):
         handler.send_error(404)
         return
     port = handler.server.server_port
@@ -72,13 +78,16 @@ def handle_import(handler, lock):
         handler.send_error(403)
         return
     args = parse_qs(url.query)
+    if url.path == "/catalog":
+        handle_catalog(handler, lock, args)
+        return
     fmt = args.get("format", [""])[0]
     units = args.get("units", ["m"])[0]
     mode = args.get("mode", ["detail"])[0]
     if fmt in ("plant","plant-build") and handler.headers.get("Origin") != "http://"+host:
         handler.send_error(403)
         return
-    if fmt not in FORMATS | EXAMPLES.keys() | {"plant","plant-build"} or units not in {"m","mm"} or mode not in {"fast","detail"}:
+    if fmt not in FORMATS | EXAMPLES.keys() | {"plant","plant-build"} or units not in {"m","mm"} or mode not in {"fast","detail","structure"}:
         handler.send_error(400)
         return
     try:
@@ -110,7 +119,9 @@ def handle_import(handler, lock):
         handler.end_headers()
         handler.close_connection = True
         try:
-            process(handler.rfile, size, fmt, units, send, mode=mode)
+            from cad_catalog import DEFAULT_CATALOG
+            catalog = getattr(handler.server, "catalog_dir", DEFAULT_CATALOG) if args.get("catalog") == ["1"] else None
+            process(handler.rfile, size, fmt, units, send, catalog, mode=mode)
         except (ConnectionError, TimeoutError):
             return
         except subprocess.CalledProcessError:
@@ -129,3 +140,52 @@ def handle_import(handler, lock):
         pass
     finally:
         lock.release()
+
+
+def handle_catalog(handler, lock, args):
+    from cad_catalog import DEFAULT_CATALOG, FORMATS as CAD_FORMATS, import_file
+    from cad_import import AXES, KINDS
+
+    fmt = args.get("format", [""])[0]
+    kind = args.get("kind", [""])[0] or None
+    axis = args.get("axis", ["z"])[0]
+    source = args.get("name", ["detail." + fmt])[0]
+    guid = args.get("guid", [""])[0] or None
+    try:
+        size = int(handler.headers.get("Content-Length", "-1"))
+    except ValueError:
+        size = -1
+    if (fmt not in CAD_FORMATS or kind not in (*KINDS, None) or axis not in AXES
+            or len(source) > 250 or handler.headers.get("Transfer-Encoding") or size <= 0):
+        handler.send_error(400)
+        return
+    if size > 64 * 1024**2:
+        handler.send_error(413)
+        return
+    if not lock.acquire(blocking=False):
+        handler.send_error(409)
+        return
+    try:
+        handler.connection.settimeout(120)
+        with tempfile.TemporaryDirectory(prefix="scanbim-cad-") as directory:
+            path = Path(directory) / ("detail." + fmt)
+            copy_input(handler.rfile, path, size)
+            catalog = getattr(handler.server, "catalog_dir", DEFAULT_CATALOG)
+            result = import_file(path, catalog, kind=kind, axis=axis, guid=guid, source=source)
+        status = 200
+    except ValueError as exc:
+        status, result = 400, dict(error=str(exc))
+    except ModuleNotFoundError:
+        status, result = 400, dict(error="Установите зависимости IFC и CAD из README.")
+    except Exception as exc:
+        handler.log_error("CAD import failed: %s", type(exc).__name__)
+        status, result = 400, dict(error="Не удалось прочитать CAD-файл. Проверьте формат и геометрию.")
+    finally:
+        lock.release()
+    payload = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(payload)

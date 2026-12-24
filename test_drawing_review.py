@@ -28,6 +28,12 @@ def example():
 
 
 class Notes(unittest.TestCase):
+    def test_title_block_is_not_an_elevation(self):
+        for fragment in ('-200.005.000-', '-200.005-', '-200.005.000-КМ1'):
+            self.assertEqual(interpret(fragment), {})
+        self.assertEqual(interpret('-0.005'), {'level': -5})
+        self.assertEqual(interpret('+20.950'), {'level': 20950})
+
     def test_explicit_units(self):
         self.assertEqual(interpret('Ф325 отм. −0,325'), {'diameter':325,'level':-325})
         self.assertEqual(interpret('Z=400 мм'), {'level':400})

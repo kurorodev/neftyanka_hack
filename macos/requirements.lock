@@ -29,3 +29,6 @@ ezdxf==1.4.5
 fonttools==4.69.1
 pyparsing==3.3.4
 pypdfium2==5.16.0
+
+trimesh==4.12.2
+rtree==1.4.1

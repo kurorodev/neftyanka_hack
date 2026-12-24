@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 
-def candidate(a, b, points, tree):
+def corner_geometry(a, b):
     u, v = np.array(a["axis"]), np.array(b["axis"])
     r = (a["radius"] + b["radius"]) / 2
     if abs(u @ v) > .005 or abs(a["radius"] - b["radius"]) > .06*r:
@@ -28,6 +28,14 @@ def candidate(a, b, points, tree):
     high = min(5*r, a["length"] + gaps[0] - .2, b["length"] + gaps[1] - .2)
     if high <= low:
         return
+    return corner, u, v, ends, r, gaps, low, high, offset
+
+
+def candidate(a, b, points, tree):
+    geom = corner_geometry(a, b)
+    if geom is None:
+        return
+    corner, u, v, ends, r, gaps, low, high, offset = geom
     nearby = points[tree.query_ball_point(corner, high+r+.03)] - corner
     X, Y, Z = (nearby @ np.column_stack((u, v, np.cross(u, v)))).T
     tol = min(.012, .105*r)
@@ -79,6 +87,15 @@ def candidate(a, b, points, tree):
     return score, obj, R-gaps
 
 
+def trim_pipes(index, ports, trim):
+    for (i, end), amount in zip(ports, trim):
+        pipe = index[i]
+        pipe.setdefault("original", dict(center=pipe["center"], length=pipe["length"]))
+        pipe["center"] = np.asarray(pipe["center"]) - np.asarray(pipe["axis"])*end*amount/2
+        pipe["length"] -= amount
+        pipe.pop("scanCheck", None)
+
+
 def connect(objects, points, *, defer_links=False, new_ids=None):
     """Update a fresh scene in place. Each pipe end belongs to at most one bend."""
     pipes = [o for o in objects if o["type"] == "pipe" and o.get("method")!="scan-link"]
@@ -100,12 +117,7 @@ def connect(objects, points, *, defer_links=False, new_ids=None):
         if taken.intersection(ports) or any(index[i]["length"] - t < .2 for (i, _), t in zip(ports, trim)):
             continue
         obj["id"] = next_id
-        for (i, end), amount in zip(ports, trim):
-            pipe = index[i]
-            pipe.setdefault("original", dict(center=pipe["center"], length=pipe["length"]))
-            pipe["center"] = np.asarray(pipe["center"]) - np.asarray(pipe["axis"])*end*amount/2
-            pipe["length"] -= amount
-            pipe.pop("scanCheck", None)
+        trim_pipes(index, ports, trim)
         taken.update(ports)
         objects.append(obj)
         next_id += 1

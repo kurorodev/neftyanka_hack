@@ -31,6 +31,34 @@ def from_xyz(path, units):
     return reconstruct_local(path.stem, points, origin)
 
 
+def competing_sections(objects,evidence):
+    """Reject internally tangent fits that reuse a stronger pipe along the same span."""
+    pipes = sorted((o for o in objects if o["type"]=="pipe"),key=lambda o:-o["support"])
+    kept = []
+    rejected = set()
+    for o in pipes:
+        section,cross = evidence[id(o)]
+        for p in kept:
+            if p["support"]<2*o["support"]:
+                break
+            if abs(p["axis"]@o["axis"])<.99999 or p["residual"]>=o["residual"]:
+                continue
+            delta = p["center"]-o["center"]
+            # Compare sections only if the stronger run covers nearly all of this one.
+            if abs(delta@o["axis"])+.45*o["length"]>p["length"]/2:
+                continue
+            gap = abs(p["radius"]-o["radius"])
+            if gap<.015 or abs(np.linalg.norm(delta@cross)-gap)>.01:
+                continue
+            error = abs(np.linalg.norm(section-p["center"]@cross,axis=1)-p["radius"])
+            if (error<=.008).mean()>=.75 and np.median(error)<.8*o["residual"]:
+                rejected.add(id(o))
+                break
+        if id(o) not in rejected:
+            kept.append(o)
+    return [o for o in objects if id(o) not in rejected]
+
+
 def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vote_budget=60000, flange_seeds=None, *, use_model=True):
     from assembly import narrow_faces, combine
     from columns import trace_columns
@@ -73,9 +101,25 @@ def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vot
         from geometry import surfaces
         for axis in range(3):
             objects.extend(dict(o, basis=basis, method="geometry") for o in surfaces(xyz, normals, axis, basis, capture=True))
-    objects = combine(objects + faces)
+    from shells import horizontal_shells, shells
+    patches = list(chain(shells(xyz, normals, basis), horizontal_shells(xyz, normals, basis)))
     if planes:
         from planar import trace_planes
+        from semantics import distance
+        # A tangent strip on a large cylinder can pass the plane detector.
+        # Only suppress it if the measured arc fits almost all of its actual returns better.
+        def tangent(o):
+            if "_patch" not in o or not patches:
+                return False
+            support = o["_patch"] @ basis.T
+            for patch in patches:
+                err = distance(support,patch,basis)
+                if (err<=.015).mean()>=.95 and np.median(err)<.5*o["residual"]:
+                    return True
+            return False
+        objects = [o for o in objects if not tangent(o)]
+    objects = combine(competing_sections(objects,evidence) + faces)
+    if planes:
         trace_planes(objects)
     for face, profile in fitted:
         if "id" in face:
@@ -93,9 +137,8 @@ def reconstruct_local(name, points, origin, planes=False, estimate_up=False, vot
     refine_steel(objects, points)
     objects = [o for o in objects if o["type"] != "pipe" or
                not explained_by_steel(o, *evidence[id(o)], steel)]
-    from shells import shells
     next_id = max((o["id"] for o in objects), default=0)+1
-    for i, item in enumerate(shells(xyz, normals, basis), next_id):
+    for i, item in enumerate(patches, next_id):
         objects.append(dict(item, id=i))
     return dict(name=name, origin=origin, units="m", basis=basis, sampled=len(points),
                 detectionPoints=len(sample), neural=model is not None, objects=objects), points
@@ -141,6 +184,7 @@ def main():
     parser.add_argument("--expected-name")
     parser.add_argument("--identity", type=Path, default=Path.home()/".ssh"/"id_ed25519")
     parser.add_argument("--ifc-python", type=Path)
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     parser.add_argument("--json-only", action="store_true")
     args = parser.parse_args()
     if args.ssh and not args.expected_name:
@@ -167,6 +211,11 @@ def main():
              if args.ssh else coverage(points, straight))
     for obj, record in zip(straight, check, strict=True):
         obj["scanCheck"] = {k: v for k, v in record.items() if k != "id"}
+    if args.catalog is not None:
+        from semantics import assign
+        from cad_matching import apply_catalog
+        ids, _, _ = assign(points, objects, data["basis"])
+        data["catalog"] = apply_catalog(objects, points, ids, args.catalog)
     out = Path(str(args.out) + ".json")
     out.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
     print(out, flush=True)

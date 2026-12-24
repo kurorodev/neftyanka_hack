@@ -18,6 +18,9 @@ from scan_support import coverage
 from scan_to_bim import ROOT, reconstruct_local, scene_config
 from semantics import CLASSES, assign, write_ply
 from scan_context import appearance, preview_points
+from cad_matching import CAD_COLUMNS, csv_values
+from tees import CSV_COLUMNS as TEE_COLUMNS, csv_fields as tee_fields
+from flanges import CSV_COLUMNS as RIM_COLUMNS, csv_fields as rim_fields
 
 LIMIT = 400000
 
@@ -210,11 +213,11 @@ def run(args, emit=None):
     mark("Проверка разрывов каркаса")
     mode = getattr(args,"mode","detail")
     surface_grid = None
-    if mode=="detail" and args.cloud and not args.align:
+    if mode in ("detail","structure") and args.cloud and not args.align:
         from continuity import add_runs,frame_draft
         from scan_mesh import reference
         dense = surface_points(args.cloud,args.units,origin,points,total,sampled)
-        if len(dense)>=100000:
+        if len(dense)>=(10000 if mode=="structure" else 100000):
             def progress(index,count):
                 if emit:
                     emit("blocks",index=index,count=count)
@@ -225,11 +228,19 @@ def run(args, emit=None):
         surface_grid = extend_surfaces(objects,dense,origin,raw["basis"],args.cloud)
         if gaps:
             raw["frameDraft"] = frame_draft(objects,gaps,dense)
-        if len(dense)>=100000:
+        if len(dense)>=(10000 if mode=="structure" else 100000):
             if emit:
                 emit("assembly")
-            from scan_layout import build_layout
-            layout = build_layout(dense,raw["basis"],objects,raw.get("frameDraft",[]))
+            if mode=="structure":
+                from scan_contours import build_layout
+                from scan_structure import structure
+                layout = build_layout(dense,raw["basis"])
+                group = structure(dense,raw["basis"],objects,layout)
+                if group:
+                    raw["structure"] = group
+            else:
+                from scan_layout import build_layout
+                layout = build_layout(dense,raw["basis"],objects,raw.get("frameDraft",[]))
             if layout:
                 raw["layout"] = layout
             surface = reference(dense,raw["basis"],objects)
@@ -237,6 +248,22 @@ def run(args, emit=None):
                 raw["surface"] = surface
         del dense
         mark("Проверка стен и горизонтальных поверхностей")
+    from equipment import inspect as inspect_equipment
+    inspect_equipment(objects,points)
+    if args.cloud and not args.align and total>sampled:
+        from site_bends import recover
+        report = recover(objects,origin,cloud=args.cloud,units=args.units)
+        if report:
+            raw["bendAudit"] = report
+    from tees import recover as recover_tees
+    original = args.cloud if args.cloud and not args.align and total>sampled else None
+    report = recover_tees(objects,origin,cloud=original,units=args.units,points=points)
+    if report:
+        raw["teeAudit"] = report
+    from flanges import recover as recover_rims
+    report = recover_rims(objects,origin,cloud=original,units=args.units,points=points)
+    if report:
+        raw["rimAudit"] = report
     raw["frameGaps"] = gaps
     frame_detail["gaps"] = len(gaps)
     frame_detail["recoveredLength"] = round(float(sum(o["length"] for o in objects if o["method"]=="steel-gap")),4)
@@ -245,18 +272,23 @@ def run(args, emit=None):
     members = [o for o in objects if o["type"] in ("pipe", "column", "beam")]
     planes = [o for o in objects if o.get("footprint",{}).get("broad")]
     panels = [o for o in planes if is_panel(o)]
-    has_ifc = bool(panels or members) or any(o["type"] == "shell" for o in objects)
+    has_ifc = bool(panels or members) or any(o["type"] in ("shell","tee","housing") for o in objects)
     if emit:
         emit("objects", objects=objects, basis=data["basis"], neural=data["neural"])
-    if not has_ifc:
-        data.pop("surface",None)
-    if not has_ifc and not emit:
+    exportable = has_ifc or any(data.get(k) for k in ("layout","structure","surface"))
+    if not exportable and not emit:
         raise ValueError("Не обнаружены трубы, профили, проверенные плоскости или цилиндрические поверхности для IFC. Проверьте участок и единицы.")
     for o, info in zip(members, coverage(points.astype("f4"), members), strict=True):
         info.pop("id")
         o["scanCheck"] = info
     ifc_hits = np.zeros(len(points),dtype=bool)
     ids, labels, errors = assign(points, objects, data["basis"],ifc_hits=ifc_hits)
+    if getattr(args, "catalog", None) is not None:
+        from cad_matching import apply_catalog
+        if emit:
+            emit("catalog")
+        data["catalog"] = apply_catalog(objects, points, ids, args.catalog)
+        mark("Подбор CAD-деталей")
     write_ply(dest(".ply"), points, origin, labels, ids)
     mark("Разметка, проверка и PLY")
     summary = dict(source=name, records=total, sampled=sampled, filtered=len(points),
@@ -273,7 +305,7 @@ def run(args, emit=None):
     data.update(status="unverified candidates", run=summary)
     with dest(".csv").open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream, delimiter=";")
-        writer.writerow(["ID","Класс","X, м","Y, м","Z, м","Точек класса на объекте","Медиана, мм","P90, мм","В IFC","Наружный диаметр, мм","Длина или видимая высота, м","Дуга поверхности, °","Площадь плоскости, м²","Примыкания ID","Добавлено по точкам, м²","Опорных точек в новых ячейках","Профили по краям зазора","Дополнительная станция"])
+        writer.writerow(["ID","Класс","X, м","Y, м","Z, м","Точек класса на объекте","Медиана, мм","P90, мм","В IFC","Наружный диаметр, мм","Длина или видимая высота, м","Дуга поверхности, °","Площадь плоскости, м²","Примыкания ID","Добавлено по точкам, м²","Опорных точек в новых ячейках","Профили по краям зазора","Дополнительная станция","Связанный элемент ёмкости","Ячеек цилиндра из 240","Ось цилиндра","Геометрические примыкания ID"] + CAD_COLUMNS + TEE_COLUMNS + RIM_COLUMNS)
         for o in objects:
             e = errors[ids==o["id"]]*1000
             values = np.round(np.percentile(e,[50,90]),3) if len(e) else ["",""]
@@ -281,19 +313,22 @@ def run(args, emit=None):
                              "нет" if o["type"] in ("wall","slab") and not is_panel(o) else "да",
                              round(2000*o["radius"],2) if "radius" in o else "",
                              round(o["length"],4) if "length" in o else "",
-                             round(np.rad2deg(o["sweep"]),2) if o["type"]=="shell" else "",
+                             round(np.rad2deg(o["sweep"]),2) if o["type"] in ("shell","housing") else "",
                              round(o["area"],4) if "footprint" in o else "",
                              ", ".join(str(n["id"]) for n in o.get("footprint",{}).get("neighbours",[])),
                              round(o["footprint"]["addedArea"],4) if o.get("footprint",{}).get("addedCells") else "",
                              o.get("footprint",{}).get("extraSupport",""),
                              ", ".join(map(str,o["templateIds"])) if o["method"]=="steel-gap" else "",
-                             o.get("contextStation","")])
+                             o.get("contextStation",""),o.get("shellId",o.get("topCheck",{}).get("panelId","")),
+                             o.get("shellCheck",{}).get("cells",""),
+                             o.get("orientation","vertical") if o["type"]=="shell" else "",
+                             ", ".join(str(c["id"]) for c in o.get("contacts",[]))] + csv_values(o) + tee_fields(o) + rim_fields(o))
     def save():
         dest(".json").write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False),encoding="utf-8")
     save()
     if emit:
         emit("export", hasIfc=has_ifc)
-    if has_ifc:
+    if exportable:
         subprocess.run([args.ifc_python, "-B", "-X", "utf8", ROOT/"ifc_export.py", dest(".json"), dest(".ifc")],
                        check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     mark("Ведомость, IFC и проверка" if has_ifc else "Ведомость")
@@ -316,9 +351,10 @@ if __name__ == "__main__":
     parser.add_argument("--steel-context",help="Станция RCP для проверки зазоров между двутаврами или auto для подбора по каждому зазору")
     parser.add_argument("--align", nargs="+", help="Дополнительные станции или файлы для совмещения с первым сканом")
     parser.add_argument("--units", choices=("m","mm"),default="m")
-    parser.add_argument("--mode",choices=("fast","detail"),default="detail",help="Дополнительный поиск поверхностей для одиночного файла")
+    parser.add_argument("--mode",choices=("fast","detail","structure"),default="detail",help="Дополнительный поиск поверхностей для одиночного файла")
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--ifc-python",type=Path,default=sys.executable)
+    parser.add_argument("--catalog", type=Path, help="Local CAD library directory")
     args = parser.parse_args()
     if args.cloud and Path(str(args.out)+".ply").resolve() in [args.cloud.resolve(), *[Path(p).resolve() for p in args.align or []]]:
         parser.error("Укажите другой --out, чтобы сохранить входной PLY")

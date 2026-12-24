@@ -5,15 +5,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Ось BIM — macOS</title>
     <sparkle:bundleIdentifier>org.kurorodev.osbim</sparkle:bundleIdentifier>
     <item>
-      <title>Ось BIM 1.0.0</title>
-      <description>Первый выпуск для macOS на Apple Silicon.&lt;br&gt;Импорт облаков точек и экспорт IFC, JSON и ZIP в отдельном окне.&lt;br&gt;Проверка подписанных обновлений из меню приложения.</description>
-      <sparkle:version>1</sparkle:version>
-      <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+      <title>Ось BIM 1.4.0</title>
+      <description>Сканы и чертежи DXF и PDF доступны в одном окне рабочей станции.&lt;br&gt;Можно сопоставлять план с фасадом, проверять размеры и переносить подписи в модель.&lt;br&gt;Точки открытого скана можно наложить на проект и сверить с осями горизонтальных труб.&lt;br&gt;Добавлены учебный комплект КУ-02 и экспорт проектной и уточнённой моделей IFC.</description>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/kurorodev/neftyanka_hack/releases</link>
+      <enclosure url="https://github.com/kurorodev/neftyanka_hack/releases/download/mac-v1.4.0/OsBIM-1.4.0-arm64.dmg" length="303672834" type="application/octet-stream" sparkle:edSignature="aQv4CF4vk/J1sKudj8WOXSqk8GTOeh4Oa41dsijpbswAbwF4YFTihaZQN6YPyaEflHMl7C2wUveeGxyHBvGRDA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 2CsV5PSo05OU4D7XHHg80ylIDMi1wYEaPF09pgn6snOfS6sUTEYO+eZTRz21mRusiu04S/NpM50lK20zOn7pCw==
-length: 1157
+edSignature: rGSvBhTIEPaPkFAUI3uJYQoD3XGkczNb2sT4+d8vqXdWeOgUzxAsFIdpFITTO2mE1CsavxXMiy+bhWeixi8pBw==
+length: 1688
 -->

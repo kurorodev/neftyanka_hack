@@ -15,6 +15,7 @@ const assert=require('node:assert/strict')
   const status=async()=>console.log(await d.locator('#cadStatus').textContent())
   const ready=async()=>{await d.locator('#cadLayer:enabled').waitFor();await status();await p.waitForTimeout(300)}
   const snap=async name=>p.screenshot({path:'build/customer-dwg/'+name+'.png'})
+  await click('demo')
   await d.locator('#counts').filter({hasText:'455 эл.'}).waitFor()
   await click('customer');await ready();await snap('structural')
   assert.equal(await d.locator('#cadList button').count(),8)

@@ -14,8 +14,22 @@ async function test(){
   await p.goto(base+'/?import=1')
   await p.waitForSelector('#startDrawing')
   await p.screenshot({path:'build/track2/start.png'})
+  const samples=[]
+  p.on('request',r=>{if(r.url().endsWith('/KU02.dxf'))samples.push(r.url())})
+  if(await p.locator('#startKm2').isVisible()){
+   await p.click('#startKm2')
+   const demo=p.frameLocator('#demoFrame')
+   await demo.locator('#totalCad').filter({hasText:'из'}).waitFor({timeout:45000})
+   assert.equal(await p.locator('#drawingFrame').getAttribute('src'),null)
+   await demo.locator('#endCad').click()
+   await p.locator('#startKm2').waitFor()
+   await p.locator('#demoFrame').waitFor({state:'detached'})
+  }
   await p.click('#startDrawing')
   const d=p.frameLocator('#drawingFrame')
+  await d.locator('#chooseDrawing').waitFor()
+  assert.equal(samples.length,0)
+  await d.locator('#demo').click()
   await d.locator('#counts').filter({hasText:'455 эл.'}).waitFor()
   await d.locator('#simple').click()
   await d.locator('#counts').filter({hasText:'21 эл.'}).waitFor()

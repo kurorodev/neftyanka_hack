@@ -1,0 +1,2 @@
+-r requirements-cad.txt
+cadquery>=2.6,<3

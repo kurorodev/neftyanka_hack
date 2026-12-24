@@ -3,14 +3,27 @@ import base64
 
 import numpy as np
 
-CLASSES = ("unassigned", "pipe", "bend", "beam", "column", "wall", "slab", "shell")
+CLASSES = ("unassigned", "pipe", "bend", "beam", "column", "wall", "slab", "shell", "tee", "housing")
 COLORS = np.array([[79, 101, 121], [255, 173, 82], [255, 98, 143], [101, 213, 252],
-                   [197, 154, 255], [87, 199, 190], [120, 159, 206], [190, 228, 87]], dtype=np.uint8)
+                   [197, 154, 255], [87, 199, 190], [120, 159, 206], [190, 228, 87], [70, 221, 193],
+                   [110, 211, 255]], dtype=np.uint8)
 
 
 def distance(points, o, basis):
     delta = points - o["center"]
     kind = o["type"]
+    if kind == "tee":
+        x,z = delta@o["branchDir"],delta@o["axis"]
+        y = delta@np.cross(o["axis"],o["branchDir"])
+        run = np.hypot(x,y)-o["radius"]
+        side = np.hypot(y,z)-o["branchRadius"]
+        # Exclude the two interior walls of the union.
+        a = np.where((x>0)&(side<0),np.inf,np.hypot(run,np.maximum(0.,abs(z)-o["length"]/2)))
+        b = np.where((x<0)|(run<0),np.inf,np.hypot(side,np.maximum(0.,x-o["branchLength"])))
+        return np.minimum(a,b)
+    if kind == "housing":
+        from housing import distance as housing_distance
+        return housing_distance(delta,o)
     if kind == "shell":
         z = delta @ o["axis"]
         u = delta @ o["startDir"]
@@ -30,6 +43,10 @@ def distance(points, o, basis):
         x, y = rel @ u, rel @ v
         err = abs(np.hypot(np.hypot(x, y)-o["bendRadius"], rel @ np.cross(u, v))-o["radius"])
         return np.where((x >= 0) & (y >= 0), err, np.inf)
+    if "disk" in o:
+        local = delta @ o["basis"]
+        radial = np.linalg.norm(local[:,:2]-o["disk"]["offset"],axis=1)
+        return np.hypot(local[:,2],np.maximum(0.,radial-o["disk"]["radius"]))
     if "footprint" in o:
         from planar import footprint_mask
         fp = o["footprint"]
@@ -76,8 +93,18 @@ def assign(points, objects, basis, tree=None, *, ifc_hits=None):
             tol = min(tol, .15*o["radius"])
         if kind == "shell":
             tol = .015
-        if kind in ("pipe", "shell"):
+        if kind == "tee":
+            tol = min(tol,.15*o["branchRadius"])
+            extent = np.maximum(abs(np.asarray(o["axis"]))*o["length"]/2+o["radius"],
+                                abs(np.asarray(o["branchDir"]))*o["branchLength"]+o["branchRadius"])
+        elif kind == "housing":
+            tol = .008
+            radius = max(o["radius"],*(s or 0. for s in o["steps"]))
+            extent = np.abs(o["axis"])*o["length"]/2 + radius
+        elif kind in ("pipe", "shell"):
             extent = np.abs(o["axis"])*o["length"]/2 + o["radius"]
+        elif "disk" in o:
+            extent = np.abs(np.asarray(o["basis"])[:,:2]) @ (np.abs(o["disk"]["offset"])+o["disk"]["radius"])
         elif kind == "bend":
             extent = o["bendRadius"]+o["radius"]
         else:

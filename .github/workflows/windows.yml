@@ -21,6 +21,11 @@ jobs:
           architecture: x64
       - name: Build x64 workstation
         run: python windows/build.py
+      - name: Verify release selection and installer checksum handling
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:build\windows\TestVersions.exe /r:System.Web.Extensions.dll /resource:build\windows\history.txt,history windows\Versions.cs windows\TestVersions.cs build\windows\Product.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
+          & "./build/windows/TestVersions.exe"
       - name: Build offline installer
         run: ./windows/setup.ps1 -Unsigned
       - name: Install in a clean directory
@@ -28,6 +33,11 @@ jobs:
           $dest = "$env:RUNNER_TEMP\Os BIM"
           $setup = Start-Process "build\windows\OsBIM-Setup-x64.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dest""" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+          $current = (Get-Content windows/versions.json -Raw | ConvertFrom-Json)[0]
+          $expected = "$($current.version).$($current.build)"
+          foreach ($file in @("$dest\OsBIM.exe", 'build\windows\OsBIM-Setup-x64.exe')) {
+            if ((Get-Item $file).VersionInfo.FileVersionRaw.ToString() -ne $expected) { throw "Version mismatch for $file" }
+          }
           "INSTALL_DIR=$dest" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Import LAZ and validate IFC and ZIP from installed app
         run: python desktop/smoke.py "$env:INSTALL_DIR"

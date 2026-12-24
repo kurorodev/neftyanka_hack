@@ -43,10 +43,10 @@ def cells(points,pitch=PITCH,offset=0.,*,depth=.03):
     return np.column_stack((np.floor(mx/pitch),np.floor(my/pitch),h,count,rms))[good]
 
 
-def station_votes(station,origin,basis,vertical=False):
+def station_votes(station,origin,basis,coarse=False):
     from recap import read_cloud
     stat = station.archive.stat()
-    pitch = FILE_PITCH if vertical else PITCH
+    pitch = FILE_PITCH if coarse else PITCH
     key = sha256(repr((station,stat.st_size,stat.st_mtime_ns,LIMIT,RADIUS,pitch,"v1")).encode())
     for item in (origin,basis):
         key.update(np.asarray(item,dtype="<f8").tobytes())
@@ -57,7 +57,7 @@ def station_votes(station,origin,basis,vertical=False):
         p = (p+np.subtract(station.origin,origin))@basis
         # Reserve one in five records before estimating the surface.
         test = np.arange(len(p))%5==4
-        votes = shifted_cells(p[~test]) if vertical else cells(p[~test])
+        votes = shifted_cells(p[~test]) if coarse else cells(p[~test])
         held = p[test]
         path.parent.mkdir(parents=True,exist_ok=True)
         with NamedTemporaryFile(dir=path.parent,delete=False) as out:
@@ -66,11 +66,11 @@ def station_votes(station,origin,basis,vertical=False):
     return path
 
 
-def collect(stations,origin,basis,vertical=False,progress=print):
+def collect(stations,origin,basis,coarse=False,progress=print):
     votes,paths = [],[]
     sampled = 0
     def read(station):
-        return station_votes(station,origin,basis,vertical)
+        return station_votes(station,origin,basis,coarse)
     with ThreadPoolExecutor(max_workers=3) as pool:
         for i,path in enumerate(pool.map(read,stations.values())):
             with np.load(path,allow_pickle=False) as data:
@@ -79,8 +79,8 @@ def collect(stations,origin,basis,vertical=False,progress=print):
                 votes.append(np.column_stack((v,np.full(len(v),i))))
             paths.append(path)
             if (i+1)%40==0:
-                kind = "Вертикальные" if vertical else "Горизонтальные"
-                progress(f"{kind} поверхности · {i+1}/{len(stations)}")
+                kind = "Вертикальные" if abs(basis[2,2])<.5 else "Горизонтальные"
+                progress(f"{kind} поверхности · {int(100*(FILE_PITCH if coarse else PITCH))} см · {i+1}/{len(stations)}")
     return np.vstack(votes),paths,sampled
 
 
@@ -257,14 +257,14 @@ def make_surface(coords,rows,held,names,basis,pitch):
     return dict(type="slab",method="level-grid",basis=basis,center=basis@mid,size=np.r_[dims,0.],
                 area=round(len(coords)*pitch**2,4),support=int(rows[:,3].sum()),
                 residual=float(np.median(abs(rows[:,2]-level))),
-                footprint=dict(axis=2,broad=True,neighbours=[],shape=shape.tolist(),
+                footprint=dict(axis=2,broad=True,neighbours=[],pitch=pitch,shape=shape.tolist(),
                                occupied=len(coords),rects=list(rectangles(mask))),
                 stationsSeen=[names[i] for i in sources] if names else [],
                 blocks=[],sharedCells=shared,levelCheck=check)
 
 
-def recover(votes,held,names,basis,parts,*,vertical=False):
-    pitch = PITCH if names and not vertical else FILE_PITCH
+def recover(votes,held,names,basis,parts,*,coarse=False):
+    pitch = PITCH if names and not coarse else FILE_PITCH
     minimum = int(np.ceil(MIN_AREA/pitch**2))
     planes,segments = protected(parts,basis,pitch)
     candidates = sorted(proposals(votes,bool(names),pitch,minimum),key=lambda x:-len(x[1]))
@@ -287,14 +287,14 @@ def ordered(p):
     return p[np.argsort(p[:,2])]
 
 
-def survey_surfaces(stations,origin,basis,parts,*,vertical=False):
+def survey_surfaces(stations,origin,basis,parts,*,coarse=False):
     from functools import lru_cache
-    v,paths,total = collect(stations,origin,basis,vertical)
+    v,paths,total = collect(stations,origin,basis,coarse)
     @lru_cache(maxsize=32)
     def held(i):
         with np.load(paths[i],allow_pickle=False) as data:
             return ordered(data["held"])
-    result = recover(v,held,list(stations),basis,parts,vertical=vertical)
+    result = recover(v,held,list(stations),basis,parts,coarse=coarse)
     held.cache_clear()
     return result,total
 
@@ -419,7 +419,7 @@ def wall_surfaces(points,origin,basis,parts,stations=None,*,fine=False):
         if stations is None:
             items = cloud_surfaces(points,local,parts,fine=fine)
         else:
-            items,_ = survey_surfaces(stations,origin,local,parts,vertical=True)
+            items,_ = survey_surfaces(stations,origin,local,parts,coarse=True)
         for o in items:
             o.update(type="wall",method="wall-grid",basis=basis,size=o["size"][np.argsort(order)])
             o["footprint"]["axis"] = axis
@@ -493,15 +493,21 @@ def add_levels(parts,points,origin,basis,meta,cloud=None,*,first_id=None,fine=Fa
     for i,o in enumerate(found+walls,begin):
         o["id"] = i
         parts.append(o)
+    wide = []
     if stations:
+        # Keep all existing IDs and reserve every fine cell before the second pass.
+        wide,_ = survey_surfaces(stations,origin,basis,parts,coarse=True)
+        for i,o in enumerate(wide):
+            o["id"] = begin+len(found)+len(walls)+i
+            parts.append(o)
         from wall_detail import link
         meta["wallPairs"] = link(walls)
         dense = [o["denseCheck"] for o in walls if "denseCheck" in o]
         meta["wallDetail"] = dict(refined=len(dense),added=sum(d["added"] for d in dense),
                                   area=round(sum(d["area"] for d in dense),4))
-    meta["surfaceEdges"] = adjacent_edges(found+walls)
+    meta["surfaceEdges"] = adjacent_edges(found+walls+wide)
     for name,items,pitch in (("levelGrid",found,PITCH if stations else FILE_PITCH),
-                             ("wallGrid",walls,FILE_PITCH)):
+                             ("wallGrid",walls,FILE_PITCH),("wideGrid",wide,FILE_PITCH)):
         meta[name] = dict(sampled=total,added=len(items),pitch=pitch,
                           area=round(sum(o["area"] for o in items),3),
                           occupied=sum(o["footprint"]["occupied"] for o in items),
