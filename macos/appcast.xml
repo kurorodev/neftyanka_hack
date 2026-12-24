@@ -5,15 +5,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Ось BIM — macOS</title>
     <sparkle:bundleIdentifier>org.kurorodev.osbim</sparkle:bundleIdentifier>
     <item>
-      <title>Ось BIM 1.4.0</title>
-      <description>Сканы и чертежи DXF и PDF доступны в одном окне рабочей станции.&lt;br&gt;Можно сопоставлять план с фасадом, проверять размеры и переносить подписи в модель.&lt;br&gt;Точки открытого скана можно наложить на проект и сверить с осями горизонтальных труб.&lt;br&gt;Добавлены учебный комплект КУ-02 и экспорт проектной и уточнённой моделей IFC.</description>
-      <sparkle:version>7</sparkle:version>
-      <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+      <title>Ось BIM 2.2.1</title>
+      <description>На стартовом экране появилась кнопка «Демо · Сборная модель из 6 DWG».&lt;br&gt;Встроенная модель содержит 7 639 объектов. Разделы можно отключать по отдельности и просматривать в горизонтальном разрезе.&lt;br&gt;Модель работает без подключения к сети и установки LibreDWG.</description>
+      <sparkle:version>16</sparkle:version>
+      <sparkle:shortVersionString>2.2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kurorodev/neftyanka_hack/releases/download/mac-v1.4.0/OsBIM-1.4.0-arm64.dmg" length="303672834" type="application/octet-stream" sparkle:edSignature="aQv4CF4vk/J1sKudj8WOXSqk8GTOeh4Oa41dsijpbswAbwF4YFTihaZQN6YPyaEflHMl7C2wUveeGxyHBvGRDA=="></enclosure>
+      <enclosure url="https://github.com/kurorodev/neftyanka_hack/releases/download/mac-v2.2.1/OsBIM-2.2.1-arm64.dmg" length="329720423" type="application/octet-stream" sparkle:edSignature="E6GehZWXs96+nEM+GeVhbeSP1peGIDEaKKCsFXEYvwpNBP4M0aAhhvx1/Tp/aUzmdLXXfJA7Aeeo/bHR6m94Aw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: rGSvBhTIEPaPkFAUI3uJYQoD3XGkczNb2sT4+d8vqXdWeOgUzxAsFIdpFITTO2mE1CsavxXMiy+bhWeixi8pBw==
-length: 1688
+edSignature: dZpxkZeeHiaHC5VU2urT/nVWN2aD+OCRLqSliRu8KjCvu7lTTl+a1JDNbiee995e+dptjrhmcxRmnGJTOfEzCQ==
+length: 1572
 -->
